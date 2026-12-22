@@ -6,7 +6,6 @@ import { TID } from '../../../../shared/ui';
 import { makeDefaultSeriesDetail } from '../../../../test/mock-api';
 import { renderWithProviders } from '../../../../test/render';
 import { PlannedEpisodesCard } from '../PlannedEpisodesCard';
-import { SeriesChecklistCard } from '../SeriesChecklistCard';
 import { SeriesPlanCard } from '../SeriesPlanCard';
 
 function makeSeries(): SeriesDetail {
@@ -69,42 +68,6 @@ function makeSeries(): SeriesDetail {
 }
 
 describe('ExpandableRow inside-press keeps disclosure open (RULE-inside-press-keeps-open)', () => {
-  it('keeps an expanded checklist row open when clicking its opened criterion or note text, and closes via caret or Enter/Escape', async () => {
-    const user = userEvent.setup();
-    const series = makeSeries();
-
-    renderWithProviders(
-      <SeriesChecklistCard series={series} expanded={false} onToggleExpanded={() => {}} />,
-    );
-
-    const row = screen.getByTestId(TID.checklistRow);
-    const toggle = within(row).getByTestId(TID.rowToggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-
-    // Clicking opened text inside the row must keep it open.
-    await user.click(within(row).getByText('Every episode cites primary filing sections'));
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-
-    await user.click(
-      within(row).getByText('Verified footnote 9 and cash flow statement references.'),
-    );
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-
-    // Clicking the caret collapses it.
-    await user.click(within(row).getByTestId(TID.rowCaret));
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-
-    // Keyboard Enter opens and Escape collapses.
-    toggle.focus();
-    await user.keyboard('{Enter}');
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await user.keyboard('{Escape}');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  });
-
   it('keeps an expanded proposed-idea row open when clicking its opened title or question text', async () => {
     const user = userEvent.setup();
     const series: SeriesDetail = { ...makeSeries(), planStatus: 'proposed', episodes: [] };
@@ -114,6 +77,12 @@ describe('ExpandableRow inside-press keeps disclosure open (RULE-inside-press-ke
     const row = screen.getByTestId(TID.proposedIdeaRow);
     const toggle = within(row).getByTestId(TID.rowToggle);
     await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    // Keyboard: Escape collapses and Enter opens.
+    await user.keyboard('{Escape}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.keyboard('{Enter}');
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     await user.click(within(row).getByText('Operating lease footnotes'));
@@ -142,7 +111,9 @@ describe('ExpandableRow inside-press keeps disclosure open (RULE-inside-press-ke
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     await user.click(
-      screen.getAllByText('How do operating lease liabilities hide in footnote 9 across retailers?').at(-1)!,
+      screen
+        .getAllByText('How do operating lease liabilities hide in footnote 9 across retailers?')
+        .at(-1)!,
     );
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 

@@ -29,6 +29,13 @@ const colorLiteralRules = [
   },
 ];
 
+const NO_BREADCRUMBS = {
+  name: '@mantine/core',
+  importNames: ['Breadcrumbs'],
+  message:
+    'No Breadcrumbs (P2-R2): pages use the EntityHeader and the sidebar channel switcher / Series row for navigation context.',
+};
+
 const CONTAINER_WITH_CLICK =
   'JSXOpeningElement[name.name=/^(div|span|section|article|li|ul|ol|main|header|footer|p|h[1-6])$/] > JSXAttribute[name.name="onClick"]';
 
@@ -56,6 +63,28 @@ const webUiBaseRules = [
       'No global stylesheet import. Only main.tsx and .storybook/preview.tsx load Mantine styles; layout belongs in Mantine props or a *.module.css (docs/ui-guide.md §5 rule 3).',
   },
 ];
+
+/** Rules from the owner's UI review of 2026-12-22 (AGENTS.md 34–40). */
+const ownerReviewRules = [
+  {
+    selector:
+      'JSXOpeningElement[name.name=/^(TextInput|Textarea|Autocomplete)$/] > JSXAttribute[name.name="label"] :matches(Literal[value=/^Language$/], Identifier[name=/LanguageInput$/])',
+    message:
+      'Language is a choice, not free text: use LanguageSelect from shared/ui (RULE-choice-select).',
+  },
+  {
+    selector:
+      'JSXElement[openingElement.name.name="Title"] > JSXExpressionContainer > :matches(Identifier[name=/^(id|runId|.+Id)$/], MemberExpression[property.name=/^(id|runId|.+Id)$/])',
+    message:
+      'A raw id is never a title: use the entity name or jobTitle() from shared/ui (RULE-human-titles).',
+  },
+];
+
+const ROOT_ONLY_ASSISTANT = {
+  selector: 'JSXOpeningElement[name.name=/^(AssistantPanel|AskAssistantButton)$/]',
+  message:
+    'The assistant is one shared layer: only routes/__root.tsx renders its button and panel (RULE-assistant-layer).',
+};
 
 const mantineFullRules = [
   {
@@ -118,15 +147,28 @@ export default tseslint.config(
     // (channel switcher, Series row) are the only navigation context.
     files: ['apps/web/src/**/*.{ts,tsx}', 'apps/web/.storybook/**/*.{ts,tsx}'],
     rules: {
+      'no-restricted-imports': ['error', { paths: [NO_BREADCRUMBS] }],
+    },
+  },
+  {
+    // RULE-toast-place: the shared toast provider is the only toast host, so no page can open a
+    // second notification region in another corner. Features call useActionToast.
+    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/web/.storybook/**/*.{ts,tsx}'],
+    ignores: [
+      'apps/web/src/shared/ui/feedback/**',
+      'apps/web/src/**/*.test.tsx',
+      'apps/web/src/test/**',
+    ],
+    rules: {
       'no-restricted-imports': [
         'error',
         {
           paths: [
+            NO_BREADCRUMBS,
             {
-              name: '@mantine/core',
-              importNames: ['Breadcrumbs'],
+              name: '@mantine/notifications',
               message:
-                'No Breadcrumbs (P2-R2): pages use the EntityHeader and the sidebar channel switcher / Series row for navigation context.',
+                'Only shared/ui/feedback hosts toasts (RULE-toast-place); use useActionToast from shared/ui.',
             },
           ],
         },
@@ -149,7 +191,25 @@ export default tseslint.config(
       'apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewComposition.tsx',
     ],
     rules: {
-      'no-restricted-syntax': ['error', ...webUiBaseRules, ...mantineFullRules],
+      'no-restricted-syntax': [
+        'error',
+        ...webUiBaseRules,
+        ...mantineFullRules,
+        ...ownerReviewRules,
+        ROOT_ONLY_ASSISTANT,
+      ],
+    },
+  },
+  {
+    // The one place that renders the assistant (RULE-assistant-layer).
+    files: ['apps/web/src/routes/__root.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...webUiBaseRules,
+        ...mantineFullRules,
+        ...ownerReviewRules,
+      ],
     },
   },
   {
@@ -157,7 +217,16 @@ export default tseslint.config(
     // legacy global stylesheet (docs/ui-guide.md §5 rule 3). They still may not hard-code colours.
     files: ['apps/web/src/main.tsx', 'apps/web/.storybook/preview.tsx'],
     rules: {
-      'no-restricted-syntax': ['error', ...colorLiteralRules],
+      'no-restricted-syntax': [
+        'error',
+        ...colorLiteralRules,
+        {
+          selector:
+            'Program > ImportDeclaration:first-child[source.value!="@mantine/core/styles.css"]',
+          message:
+            "Import '@mantine/core/styles.css' before anything else, or Mantine's rules override our *.module.css (RULE-style-order).",
+        },
+      ],
     },
   },
 );

@@ -3,7 +3,7 @@ import { Button, Group, Input, SimpleGrid, Stack, Text, Textarea, TextInput } fr
 import { isNotEmpty, useForm } from '@mantine/form';
 import { ChartLineIcon, FlaskIcon, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import type { NicheId } from '@aio/contract';
-import { ClickableCard } from '../../../../shared/ui';
+import { ClickableCard, LanguageSelect } from '../../../../shared/ui';
 import { EditorModal, EditorModalFooter } from '../../../../shared/ui';
 import { UI } from '../../../../shared/ui';
 import { useActionToast } from '../../../../shared/ui';
@@ -170,11 +170,10 @@ export function NewChannelModal({
               data-autofocus
               {...form.getInputProps('name')}
             />
-            <TextInput
+            <LanguageSelect
               key={form.key('language')}
               label={UI.channelLanguageInput.name}
               readOnly={submitting}
-              spellCheck={false}
               {...form.getInputProps('language')}
             />
           </SimpleGrid>

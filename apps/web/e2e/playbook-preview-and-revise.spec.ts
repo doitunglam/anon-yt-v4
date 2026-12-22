@@ -56,13 +56,9 @@ test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-pla
   ).toHaveCount(0);
 
   // ---- 1. Move uses (v1) starts empty, and the preview renders the version's own data.
-  await expect(
-    moveUses(page).getByRole('heading', { name: 'Move uses' }),
-  ).toBeVisible();
+  await expect(moveUses(page).getByRole('heading', { name: 'Move uses' })).toBeVisible();
   await expect(moveUses(page).getByText(/No cut uses it yet/i)).toBeVisible();
-  await expect(
-    preview(page).getByText(/Data-driven composition at 30 fps/i),
-  ).toHaveCount(0);
+  await expect(preview(page).getByText(/Data-driven composition at 30 fps/i)).toHaveCount(0);
   await expect(preview(page).locator('[data-beat="land"]')).toBeVisible();
   await expect(preview(page).getByText('$4.2B')).toBeVisible();
 
@@ -108,9 +104,7 @@ test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-pla
   await expect(preview(page).getByText('$4.2B')).toBeVisible();
 
   // ---- 4. Revise move via modal creates v2 (Proposed + Building) and builds it to Ready.
-  await page
-    .getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name })
-    .click();
+  await page.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }).click();
   const reviseDialog = page.getByRole(UI.reviseMoveModal.role, {
     name: UI.reviseMoveModal.name,
   });
@@ -147,7 +141,9 @@ test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-pla
   await selectVersion(page, 'v1 (Approved)');
   await expect(statusBadge(page)).toHaveText('Approved');
   await expect(buildStatusBadge(page)).toHaveCount(0);
-  await expect(moveUses(page).getByTestId(TID.moveUseRow).filter({ hasText: 'cut_09' })).toBeVisible();
+  await expect(
+    moveUses(page).getByTestId(TID.moveUseRow).filter({ hasText: 'cut_09' }),
+  ).toBeVisible();
 
   const v1 = await readVersion(v1Id);
   expect(v1).toMatchObject({ status: 'approved', buildStatus: 'ready' });
@@ -234,16 +230,13 @@ test('[REQ-playbook-ui-006.S1] [REQ-playbook-ui-006.S2] [REQ-playbook-ui-006.S3]
   await spec.getByRole(UI.showLessButton.role, { name: UI.showLessButton.name }).first().click();
   await expect(spec.getByTestId(TID.moveSlotRow)).toHaveCount(4);
 
-  // 2. REQ-playbook-ui-006.S2 & S4: hover opens nothing; Enter expands checklist row; switch to v2 shows No review run yet & hides Add move use.
+  // 2. REQ-playbook-ui-006.S2 & S4: the check shows its whole note with no control and hover opens nothing; switch to v2 shows No review run yet & hides Add move use.
   const checkSection = checklist(page);
-  const checkToggle = checkSection.getByTestId(TID.moveRowToggle).first();
-  await checkToggle.hover();
+  const check = checkSection.getByTestId(TID.moveChecklistRow).first();
+  await expect(check.getByText(longNote)).toBeVisible();
+  await expect(check.getByRole('button')).toHaveCount(0);
+  await check.hover();
   await expect(page.getByTestId(TID.infoTipPopover)).toHaveCount(0);
-  await checkToggle.focus();
-  await page.keyboard.press('Enter');
-  await expect(checkToggle).toHaveAttribute('aria-expanded', 'true');
-  await page.keyboard.press('Enter');
-  await expect(checkToggle).toHaveAttribute('aria-expanded', 'false');
 
   await selectVersion(page, 'v2 (Rejected)');
   await expect(checkSection.getByText(/No review run yet/i)).toBeVisible();
@@ -364,11 +357,15 @@ test('[REQ-playbook-ui-003.S1] [REQ-playbook-ui-005.S1] [REQ-playbook-ui-005.S2]
   await expect(preview(page).getByText(/30fps/)).toBeVisible();
   await expect(preview(page).getByText(/Data-driven composition at 30 fps/i)).toHaveCount(0);
 
-  await preview(page).getByRole(UI.previewVariantSelect.role, { name: UI.previewVariantSelect.name }).click();
+  await preview(page)
+    .getByRole(UI.previewVariantSelect.role, { name: UI.previewVariantSelect.name })
+    .click();
   await page.getByRole('option', { name: 'compact' }).click();
   await expect(preview(page).getByText('Number Lands — compact')).toBeVisible();
 
-  await preview(page).getByRole(UI.previewSourceSelect.role, { name: UI.previewSourceSelect.name }).click();
+  await preview(page)
+    .getByRole(UI.previewSourceSelect.role, { name: UI.previewSourceSelect.name })
+    .click();
   await page.getByRole('option', { name: /cut_09/i }).click();
   await expect(preview(page).getByText('Cut cut_09', { exact: false })).toBeVisible();
 

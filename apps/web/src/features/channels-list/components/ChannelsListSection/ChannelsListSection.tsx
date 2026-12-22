@@ -1,20 +1,8 @@
 import type { ReactNode } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  Paper,
-  SimpleGrid,
-  Skeleton,
-  Stack,
-  Text,
-  UnstyledButton,
-} from '@mantine/core';
-import { PlusIcon } from '@phosphor-icons/react';
+import { Alert, Box } from '@mantine/core';
 import type { ChannelSummary } from '@aio/contract';
-import { TID, UI } from '../../../../shared/ui';
+import { EntityCardGrid, EntityListEmpty, EntityListLoading, TID, UI } from '../../../../shared/ui';
 import { ChannelCard } from '../ChannelCard';
-import classes from './ChannelsListSection.module.css';
 
 export interface ChannelsListSectionProps {
   headingId: string;
@@ -51,20 +39,7 @@ export function ChannelsListSection({
   return (
     <Box component="section" aria-labelledby={headingId}>
       {isLoading ? (
-        <Stack gap="sm" data-testid={TID.channelsLoadingSkeleton}>
-          <Text size="sm" c="dimmed">
-            Loading channels…
-          </Text>
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-            {[0, 1].map((index) => (
-              <Stack key={index} gap="xs">
-                <Skeleton height={24} width="60%" radius="sm" />
-                <Skeleton height={16} radius="sm" />
-                <Skeleton height={12} width="80%" radius="sm" />
-              </Stack>
-            ))}
-          </SimpleGrid>
-        </Stack>
+        <EntityListLoading label="Loading channels…" testId={TID.channelsLoadingSkeleton} />
       ) : null}
 
       {error ? (
@@ -79,39 +54,20 @@ export function ChannelsListSection({
       ) : null}
 
       {channels && channels.length === 0 && !error ? (
-        <Paper withBorder p="lg" data-testid={TID.channelsEmptyState}>
-          <Stack align="center" gap="sm">
-            <Text size="sm" c="dimmed">
-              No channels yet
-            </Text>
-            <Button
-              variant="light"
-              leftSection={<PlusIcon size={16} />}
-              mih={{ base: 44, sm: 'auto' }}
-              onClick={onNewChannel}
-            >
-              {UI.newChannelButton.name}
-            </Button>
-          </Stack>
-        </Paper>
+        <EntityListEmpty
+          message="No channels yet"
+          newLabel={UI.newChannelButton.name}
+          onNew={onNewChannel}
+          testId={TID.channelsEmptyState}
+        />
       ) : null}
 
       {channels && channels.length > 0 ? (
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+        <EntityCardGrid newLabel={UI.newChannelButton.name} onNew={onNewChannel}>
           {channels.map((channel) => (
             <ChannelCard key={channel.id} channel={channel} onSelect={onSelectChannel} />
           ))}
-          <UnstyledButton
-            type="button"
-            className={`mantine-focus-auto ${classes.newChannelCard}`}
-            onClick={onNewChannel}
-          >
-            <PlusIcon size={18} aria-hidden />
-            <Text component="span" size="sm" fw={600}>
-              {UI.newChannelButton.name}
-            </Text>
-          </UnstyledButton>
-        </SimpleGrid>
+        </EntityCardGrid>
       ) : null}
     </Box>
   );

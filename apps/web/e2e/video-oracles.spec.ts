@@ -22,7 +22,7 @@ import {
   expectNoCounts,
   expectNoHoverOnlyLayers,
   expectNoInnerScrollbars,
-  expectPageToastsBottomRight,
+  expectToastsTopLeft,
   expectReflow,
   expectRowRhythm,
   expectSentenceCase,
@@ -205,27 +205,34 @@ async function runVideoContextBatch(
 }
 
 test.describe('Video UI quality oracles', () => {
-  test('[REQ-video-ui-010.S2] [REQ-video-ui-010.S4] [UIC-B4] [UIC-B7] [UIC-E3] [UIC-E4] [UIC-F3] [UIC-H7] pairwise nominal contexts (CTX-01..CTX-47 odd) pass all layout, rhythm, and axe oracles', async ({
-    browser,
-    request,
-  }) => {
-    test.setTimeout(180_000);
-    const seed = await seedTrackedProfile(request, 'nominal', { namePrefix: 'ora_nom' });
-    const nominalContexts = VIDEO_PAIRWISE_CONTEXTS.filter((c) => c.profile === 'nominal');
-    expect(nominalContexts).toHaveLength(24);
-    await runVideoContextBatch(browser, nominalContexts, seed);
-  });
+  // Twelve contexts per test: a batch of twenty-four took 2.6-2.8 of its 3 minutes on CI, so any
+  // extra control on the page pushed it over. The two halves cover the same forty-eight contexts.
+  for (const [half, from] of [
+    ['first half', 0],
+    ['second half', 12],
+  ] as const) {
+    test(`[REQ-video-ui-010.S2] [REQ-video-ui-010.S4] [UIC-B4] [UIC-B7] [UIC-E3] [UIC-E4] [UIC-F3] [UIC-H7] pairwise nominal contexts (CTX-01..CTX-47 odd, ${half}) pass all layout, rhythm, and axe oracles`, async ({
+      browser,
+      request,
+    }) => {
+      test.setTimeout(180_000);
+      const seed = await seedTrackedProfile(request, 'nominal', { namePrefix: 'ora_nom' });
+      const nominalContexts = VIDEO_PAIRWISE_CONTEXTS.filter((c) => c.profile === 'nominal');
+      expect(nominalContexts).toHaveLength(24);
+      await runVideoContextBatch(browser, nominalContexts.slice(from, from + 12), seed);
+    });
 
-  test('[REQ-video-ui-010.S2] [REQ-video-ui-010.S4] [UIC-B4] [UIC-B7] [UIC-F3] [UIC-H7] pairwise stress contexts (CTX-02..CTX-48 even) pass all layout, rhythm, and axe oracles', async ({
-    browser,
-    request,
-  }) => {
-    test.setTimeout(180_000);
-    const seed = await seedTrackedProfile(request, 'stress', { namePrefix: 'ora_str' });
-    const stressContexts = VIDEO_PAIRWISE_CONTEXTS.filter((c) => c.profile === 'stress');
-    expect(stressContexts).toHaveLength(24);
-    await runVideoContextBatch(browser, stressContexts, seed);
-  });
+    test(`[REQ-video-ui-010.S2] [REQ-video-ui-010.S4] [UIC-B4] [UIC-B7] [UIC-F3] [UIC-H7] pairwise stress contexts (CTX-02..CTX-48 even, ${half}) pass all layout, rhythm, and axe oracles`, async ({
+      browser,
+      request,
+    }) => {
+      test.setTimeout(180_000);
+      const seed = await seedTrackedProfile(request, 'stress', { namePrefix: 'ora_str' });
+      const stressContexts = VIDEO_PAIRWISE_CONTEXTS.filter((c) => c.profile === 'stress');
+      expect(stressContexts).toHaveLength(24);
+      await runVideoContextBatch(browser, stressContexts.slice(from, from + 12), seed);
+    });
+  }
 
   test('[REQ-video-ui-003.S5] [REQ-video-ui-006.S3] [REQ-video-ui-007.S3] [UIC-B4] [UIC-H2] [UIC-H7] profile header, Cuts, and EpisodePlayer fit 320px, 768px, 800px tablet, and 1440px under stress data in light and dark', async ({
     browser,
@@ -235,11 +242,35 @@ test.describe('Video UI quality oracles', () => {
     const seed = await seedTrackedProfile(request, 'stress', { namePrefix: 'ora_800' });
     const title = episodeTitleOf(seed, seed.episodeId);
     const specs: ContextSpec[] = [
-      { id: 'STRESS-320-L', viewport: VIEWPORTS.mobile320, colorScheme: 'light', input: 'mouse', profile: 'stress' },
-      { id: 'STRESS-375-D', viewport: VIEWPORTS.mobile375, colorScheme: 'dark', input: 'touch', profile: 'stress' },
-      { id: 'STRESS-768-L', viewport: VIEWPORTS.tablet768, colorScheme: 'light', input: 'mouse', profile: 'stress' },
+      {
+        id: 'STRESS-320-L',
+        viewport: VIEWPORTS.mobile320,
+        colorScheme: 'light',
+        input: 'mouse',
+        profile: 'stress',
+      },
+      {
+        id: 'STRESS-375-D',
+        viewport: VIEWPORTS.mobile375,
+        colorScheme: 'dark',
+        input: 'touch',
+        profile: 'stress',
+      },
+      {
+        id: 'STRESS-768-L',
+        viewport: VIEWPORTS.tablet768,
+        colorScheme: 'light',
+        input: 'mouse',
+        profile: 'stress',
+      },
       ...VIDEO_TABLET800_CONTEXTS,
-      { id: 'STRESS-1440-D', viewport: VIEWPORTS.desktop1440, colorScheme: 'dark', input: 'mouse', profile: 'stress' },
+      {
+        id: 'STRESS-1440-D',
+        viewport: VIEWPORTS.desktop1440,
+        colorScheme: 'dark',
+        input: 'mouse',
+        profile: 'stress',
+      },
     ];
 
     for (const spec of specs) {
@@ -265,7 +296,9 @@ test.describe('Video UI quality oracles', () => {
 
         const frame = preview.getByTestId(TID.episodePlayerFrame);
         await expect(frame).toHaveAttribute('data-preview-buffering', 'false');
-        await expect(frame.locator('[data-preview-composition][data-preview-painted="true"]')).toBeVisible();
+        await expect(
+          frame.locator('[data-preview-composition][data-preview-painted="true"]'),
+        ).toBeVisible();
       } finally {
         await opened.close();
       }
@@ -300,7 +333,11 @@ test.describe('Video UI quality oracles', () => {
       }
 
       // `held` state: Review outputs anchor must scroll `#steps` clear of the sticky header.
-      await openEpisodePage(opened.page, stress.episodeId, episodeTitleOf(stress, stress.episodeId));
+      await openEpisodePage(
+        opened.page,
+        stress.episodeId,
+        episodeTitleOf(stress, stress.episodeId),
+      );
       const activity = byUi(opened.page, UI.episodeActivitySection);
       await expect(activity).toBeVisible();
       await expectAnchorsResolve(opened.page, 'held :: #steps');
@@ -319,9 +356,17 @@ test.describe('Video UI quality oracles', () => {
 
       // Transient `failed` state: shows failedTask Code, clickable Retry, and click-only (i) popover.
       const transientFailedId = stress.episodesByStatus.failed!;
-      await openEpisodePage(opened.page, transientFailedId, episodeTitleOf(stress, transientFailedId));
-      await expect(opened.page.getByTestId(TID.episodeFailedTaskCode)).toContainText('episode.script.draft');
-      await expect(byUi(opened.page.getByTestId(TID.episodeActivity), UI.episodeRetryButton)).toBeVisible();
+      await openEpisodePage(
+        opened.page,
+        transientFailedId,
+        episodeTitleOf(stress, transientFailedId),
+      );
+      await expect(opened.page.getByTestId(TID.episodeFailedTaskCode)).toContainText(
+        'episode.script.draft',
+      );
+      await expect(
+        byUi(opened.page.getByTestId(TID.episodeActivity), UI.episodeRetryButton),
+      ).toBeVisible();
 
       const statusInfo = byUi(opened.page, UI.episodeStatusInfoButton);
       await statusInfo.hover();
@@ -335,9 +380,17 @@ test.describe('Video UI quality oracles', () => {
 
       // Checklist-exhausted `failed` state: hides Retry.
       const exhaustedFailedId = boundary.episodesByStatus.failed!;
-      await openEpisodePage(opened.page, exhaustedFailedId, episodeTitleOf(boundary, exhaustedFailedId));
-      await expect(opened.page.getByTestId(TID.episodeFailedTaskCode)).toContainText('episode.script.draft');
-      await expect(byUi(opened.page.getByTestId(TID.episodeActivity), UI.episodeRetryButton)).toHaveCount(0);
+      await openEpisodePage(
+        opened.page,
+        exhaustedFailedId,
+        episodeTitleOf(boundary, exhaustedFailedId),
+      );
+      await expect(opened.page.getByTestId(TID.episodeFailedTaskCode)).toContainText(
+        'episode.script.draft',
+      );
+      await expect(
+        byUi(opened.page.getByTestId(TID.episodeActivity), UI.episodeRetryButton),
+      ).toHaveCount(0);
     } finally {
       await opened.close();
     }
@@ -409,7 +462,7 @@ test.describe('Video UI quality oracles', () => {
     }
   });
 
-  test('[REQ-video-ui-008.S4] [REQ-video-ui-009.S1] [UIC-C4] Video page toasts dock bottom-right on desktop (1440px) and bottom on mobile (375px)', async ({
+  test('[REQ-video-ui-008.S4] [REQ-video-ui-009.S1] [UIC-C4] Video page toasts dock top-left on desktop (1440px) and under the header on mobile (375px)', async ({
     browser,
     request,
   }) => {
@@ -435,9 +488,11 @@ test.describe('Video UI quality oracles', () => {
         await capInput.fill('4');
         await byUi(opened.page, UI.saveSettingsButton).click();
         await expect(
-          opened.page.getByTestId(TID.toastItem).filter({ hasText: 'Episodes in production set to 4' }),
+          opened.page
+            .getByTestId(TID.toastItem)
+            .filter({ hasText: 'Episodes in production set to 4' }),
         ).toBeVisible();
-        await expectPageToastsBottomRight(opened.page, `${label} :: /settings`);
+        await expectToastsTopLeft(opened.page, `${label} :: /settings`);
 
         // 2. Trigger a real Rework step submission -> page toast `Rework started`
         await openEpisodePage(opened.page, seed.episodeId, title);
@@ -449,7 +504,7 @@ test.describe('Video UI quality oracles', () => {
         await expect(
           opened.page.getByTestId(TID.toastItem).filter({ hasText: 'Rework started' }),
         ).toBeVisible();
-        await expectPageToastsBottomRight(opened.page, `${label} :: /episodes/$episodeId`);
+        await expectToastsTopLeft(opened.page, `${label} :: /episodes/$episodeId`);
       } finally {
         await opened.close();
       }
@@ -708,7 +763,9 @@ test.describe('Video UI quality oracles', () => {
       await openSeriesPage(opened.page, stress);
       const plannedSection = byUi(opened.page, UI.plannedEpisodesSection);
       await expect(plannedSection.getByRole('switch')).toHaveCount(0);
-      await expect(plannedSection.getByRole('button', { name: /move up|move down|reorder/i })).toHaveCount(0);
+      await expect(
+        plannedSection.getByRole('button', { name: /move up|move down|reorder/i }),
+      ).toHaveCount(0);
       await expect(
         plannedSection.getByTestId(TID.episodeRow).locator('[aria-haspopup="menu"]'),
       ).toHaveCount(0);
@@ -716,7 +773,9 @@ test.describe('Video UI quality oracles', () => {
       // 2. Episode detail absence checks
       await openEpisodePage(opened.page, stress.episodeId, title);
       await expect(opened.page.getByRole('switch')).toHaveCount(0);
-      await expect(opened.page.getByRole('button', { name: /move up|move down|reorder/i })).toHaveCount(0);
+      await expect(
+        opened.page.getByRole('button', { name: /move up|move down|reorder/i }),
+      ).toHaveCount(0);
       await expect(
         opened.page.getByRole('button', { name: /pause after .* for review|pause for review/i }),
       ).toHaveCount(0);

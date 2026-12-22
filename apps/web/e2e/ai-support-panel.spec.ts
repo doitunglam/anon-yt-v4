@@ -140,3 +140,63 @@ test('[REQ-ai-support-001.S1] an item page never mounts a second chat surface be
   await askAssistantButton(page).click();
   await expect(assistantPanel(page)).toHaveCount(1);
 });
+
+/**
+ * Owner review 2026-12-22 (`RULE-assistant-layer`): one header button on every page, and a layer
+ * that never moves the page under it.
+ */
+test('[REQ-ai-support-001.S6] [UIC-C7] the assistant opens from the header on every page as a layer that leaves the page layout unchanged', async ({
+  page,
+  request,
+}) => {
+  // Five pages at three widths, each opened, measured and closed.
+  test.setTimeout(120_000);
+  const channel = await createChannel(request, {
+    name: 'Layer Watch',
+    description: 'The page must not move',
+  });
+  const paths = [
+    '/channels',
+    `/channels/${channel.id}`,
+    `/channels/${channel.id}/series`,
+    '/jobs',
+    '/playbook',
+  ];
+  for (const [width, height] of [
+    [1440, 900],
+    [768, 1024],
+    [320, 640],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const path of paths) {
+      const where = `${path} at ${width}px`;
+      await page.goto(path);
+      const header = page.getByRole('banner').filter({ has: askAssistantButton(page) });
+      await expect(header.getByRole('button', { name: 'Toggle colour scheme' })).toBeVisible();
+      const heading = page.getByRole('main').getByRole('heading', { level: 1 }).first();
+      await expect(heading).toBeAttached();
+      await page.waitForLoadState('networkidle');
+      const main = page.getByRole('main');
+      const boxes = (elements: Element[]) =>
+        elements.map((el) => {
+          const { x, y, width: w, height: h } = el.getBoundingClientRect();
+          return [x, y + window.scrollY, w, h].map(Math.round);
+        });
+      const layout = async () => ({
+        main: await main.evaluateAll(boxes),
+        headings: await main.getByRole('heading').evaluateAll(boxes),
+        buttons: await main.getByRole('button').evaluateAll(boxes),
+      });
+      const before = await layout();
+      await askAssistantButton(page).click();
+      await expect(assistantPanel(page), `${where}: the panel opens`).toBeVisible();
+      expect(await layout(), `${where}: the page keeps its layout under the open panel`).toEqual(
+        before,
+      );
+      await expect(composer(page)).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(assistantPanel(page)).toBeHidden();
+      await expect(askAssistantButton(page)).toBeFocused();
+    }
+  }
+});

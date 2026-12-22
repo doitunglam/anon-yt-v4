@@ -1,12 +1,11 @@
 /**
- * One Studio desk channel card on `/channels` (`REQ-channel-013.S1`, `REQ-channel-027.S1/S2`,
- * `RULE-taste`, `RULE-align`).
+ * The card every entity list draws (`RULE-entity-list`, `RULE-taste`, `RULE-align`).
  *
  * Only Mantine CSS variables and theme tokens are used here: no colour literals, font overrides, or
  * `color-scheme` declarations (`RULE-theme-tokens`, `RULE-color-scheme`).
  */
 
-.channelCard {
+.card {
   transition: none;
 }
 
@@ -19,7 +18,7 @@
 }
 
 .avatarPlaceholder {
-  composes: avatarTile from '../../../../shared/ui/theme/theme.module.css';
+  composes: avatarTile from '../../theme/theme.module.css';
   font: inherit;
 }
 
@@ -63,20 +62,26 @@
   }
 }
 
-.descriptionText {
-  overflow-wrap: anywhere;
-  word-break: normal;
-}
+.newCard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-xs);
+  width: 100%;
+  min-height: 132px;
+  padding: var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-md);
+  border: 1px dashed var(--mantine-color-default-border);
+  background-color: transparent;
+  color: var(--mantine-color-text);
+  font-weight: 600;
+  cursor: pointer;
+  transition: none;
 
-.tabularNums {
-  composes: tabularNums from '../../../../shared/ui/theme/theme.module.css';
-}
-
-.previewDropdown {
-  max-width: calc(100vw - 2 * var(--mantine-spacing-md));
-}
-
-.previewText {
-  overflow-wrap: anywhere;
-  word-break: normal;
+  @mixin hover {
+    border-style: solid;
+    border-color: light-dark(var(--mantine-color-cobalt-8), var(--mantine-color-cobalt-4));
+    background-color: var(--mantine-color-cobalt-light);
+    color: var(--mantine-color-text);
+  }
 }

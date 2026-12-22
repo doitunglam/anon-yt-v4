@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { closeAssistant } from '../features/assistant-panel';
 import { routeTree } from '../routeTree.gen';
 import { TID, UI } from '../shared/ui';
 import { makeDefaultEpisodeDetail } from '../test/video-fixtures';
@@ -202,7 +203,11 @@ describe('Playbook shell navigation', () => {
 
   it('[REQ-playbook-ui-001.S2] keeps Playbook unfiltered with a channel selected and switches to /channels/$channelId', async () => {
     const user = userEvent.setup();
-    const moveA = makeDefaultMoveCard({ moveId: 'move_a', key: 'number-lands', name: 'Number Lands' });
+    const moveA = makeDefaultMoveCard({
+      moveId: 'move_a',
+      key: 'number-lands',
+      name: 'Number Lands',
+    });
     const moveB = makeDefaultMoveCard({
       moveId: 'move_b',
       key: 'mechanism-flow',
@@ -416,5 +421,58 @@ describe('Video shell navigation', () => {
   it('never renders a stray settings testid without the route', () => {
     renderVideoShell('/channels');
     expect(screen.queryByTestId(TID.settingsLoading)).not.toBeInTheDocument();
+  });
+});
+
+describe('assistant in the app header', () => {
+  // The open state lives outside React, so it outlasts one test's tree.
+  afterEach(() => act(() => closeAssistant()));
+
+  const ask = () =>
+    within(shellHeader()).getByRole(UI.askAssistantButton.role, {
+      name: UI.askAssistantButton.name,
+    });
+  const panel = () => screen.queryByRole(UI.assistantPanel.role, { name: UI.assistantPanel.name });
+
+  it.each(['/channels', '/channels/ch_1', '/channels/ch_1/series', '/jobs', '/playbook'])(
+    '[REQ-ai-support-001.S6] offers the one Ask assistant button beside the colour-scheme toggle on %s',
+    async (path) => {
+      renderShell(path);
+      await switcher();
+      expect(ask()).toHaveAttribute('aria-expanded', 'false');
+      const buttons = within(shellHeader()).getAllByRole('button');
+      expect(buttons.at(-2)).toBe(ask());
+      expect(buttons.at(-1)).toHaveAccessibleName(UI.colorSchemeToggle.name);
+      expect(screen.getAllByRole('button', { name: UI.askAssistantButton.name })).toHaveLength(1);
+    },
+  );
+
+  it('[REQ-ai-support-001.S6] opens outside the page content, and Escape closes it and returns focus', async () => {
+    const user = userEvent.setup();
+    renderShell('/channels/ch_1');
+    await switcher();
+    await user.click(ask());
+    expect(ask()).toHaveAttribute('aria-expanded', 'true');
+    expect(panel()).toBeInTheDocument();
+    expect(screen.getByRole('main')).not.toContainElement(panel());
+    expect(panel()).toHaveTextContent('First channel');
+    await user.keyboard('{Escape}');
+    expect(panel()).not.toBeInTheDocument();
+    expect(ask()).toHaveFocus();
+  });
+
+  it('[REQ-ai-support-001.S6] an open assistant follows the owner to the next item', async () => {
+    const user = userEvent.setup();
+    const router = renderShell('/channels/ch_1');
+    await switcher();
+    await user.click(ask());
+    await router.navigate({ to: '/channels/$channelId', params: { channelId: 'ch_2' } });
+    await waitFor(() =>
+      expect(within(panel()!).getByTestId(TID.assistantSelection)).toHaveTextContent(
+        'Second channel',
+      ),
+    );
+    await user.click(ask());
+    expect(panel()).not.toBeInTheDocument();
   });
 });

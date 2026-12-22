@@ -25,7 +25,8 @@ function mount(options: Parameters<typeof createMockApiClient>[0] = {}) {
 }
 
 async function openDialog() {
-  await userEvent.click(await screen.findByRole('button', { name: 'New series' }));
+  // The header's button; the empty state and the grid's last card repeat the action.
+  await userEvent.click((await screen.findAllByRole('button', { name: 'New series' }))[0]!);
   return screen.findByRole('dialog', { name: 'New series' });
 }
 
@@ -40,7 +41,8 @@ describe('Series list page', () => {
   it('[REQ-series-ui-001.S1] displays the empty list and its create action', async () => {
     mount({ seriesList: async () => [] });
     expect(await screen.findByText('No series yet', { exact: true })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'New series' })).toBeEnabled();
+    // The header's action and the empty state's own, as on the Channels page.
+    expect(screen.getAllByRole('button', { name: 'New series' })).toHaveLength(2);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -54,18 +56,17 @@ describe('Series list page', () => {
     expect(screen.queryByText('No series yet')).not.toBeInTheDocument();
   });
 
-  it('[REQ-series-ui-001.S1] bounds four rows and discloses the rest without counts', async () => {
+  it('[REQ-series-ui-001.S1] shows every series as a card and ends the grid with a New series card', async () => {
     const user = userEvent.setup();
     mount({ seriesList: async () => [row('1'), row('2'), row('3'), row('4')] });
     expect(await screen.findByRole('link', { name: /Series 1/ })).toHaveAttribute(
       'href',
       '/channels/ch_1/series/1',
     );
-    expect(screen.queryByRole('link', { name: /Series 4/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show more' }));
-    expect(screen.getByRole('link', { name: /Series 4/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show less' }));
-    expect(screen.queryByRole('link', { name: /Series 4/ })).not.toBeInTheDocument();
+    expect(screen.getAllByTestId(TID.seriesRow)).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'New series' }).at(-1)!);
+    expect(await screen.findByRole('dialog', { name: 'New series' })).toBeInTheDocument();
   });
 
   it('[REQ-series-ui-010.S3] the rows are present and offer no actions menu, reorder grip or review switch', async () => {
@@ -98,7 +99,6 @@ describe('Series list page', () => {
     });
     expect(await screen.findByText('No plan')).toBeInTheDocument();
     expect(screen.queryByText('None', { exact: true })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Show more' }));
     for (const label of ['Drafting', 'Proposed', 'Approved', 'Failed'])
       expect(screen.getByText(label)).toBeInTheDocument();
   });

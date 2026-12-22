@@ -45,8 +45,9 @@ export interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 /**
- * Where the toast region renders: `null` means the provider's own bottom-right corner, a node
- * means the reserved status slot an open editor `Modal` registers (`ToastSlot.tsx`).
+ * Where the toast region renders in the DOM: `null` means beside the provider's children, a node
+ * means the slot an open dialog or the assistant registers (`ToastSlot.tsx`). From `sm` up the
+ * region is painted in the same viewport corner either way.
  */
 interface ToastHostValue {
   registerSlot: (node: HTMLElement) => () => void;
@@ -234,16 +235,15 @@ function ToastRegion({
       <Notifications
         store={store}
         limit={15}
-        transitionDuration={inSlot ? 0 : undefined}
+        // No enter or exit motion: a leaving toast keeps its full box while its row collapses, so it
+        // slid over its neighbour and held the corner the newest toast belongs in.
+        transitionDuration={0}
         containerWidth={360}
         pauseResetOnHover="notification"
         withAutoCloseProgress
-        // A page-level toast sits in the viewport's bottom-right corner (D16, docs/ui-guide.md §4):
-        // the top-right corner covered a profile header's own action buttons for as long as the
-        // toast was up, the very controls it was reporting on. Inside an editor `Modal` the region
-        // instead takes the dialog's reserved status slot, where it lays the toasts out in flow
-        // (`ToastSlot.tsx`, ui-checklist C4).
-        position="bottom-right"
+        // One place for every toast (RULE-toast-place, owner 2026-12-22): the viewport's top-left
+        // corner, just under the app header, whichever page or dialog raised it.
+        position="top-left"
         withinPortal={false}
         classNames={inSlot ? { root: classes.slotRoot } : undefined}
         renderNotification={(notification) => (
@@ -294,8 +294,9 @@ export function ToastProvider({ children }: ToastProviderProps) {
   const addToast = useCallback(
     (status: ToastStatus, message: string, action?: ToastAction): string => {
       // Dismiss previously settled actionless success toasts so rapid sequential actions
-      // replace old confirmations instead of stacking older messages over newer ones.
-      const existing = store.getState().notifications;
+      // replace old confirmations instead of stacking them. An error is not a new action: a failed
+      // re-read shows beside the confirmation it follows (REQ-series-015.S8), never instead of it.
+      const existing = status === 'error' ? [] : store.getState().notifications;
       for (const item of existing) {
         if (item['data-status'] === 'success' && !item['data-action-label'] && item.id) {
           notifications.hide(item.id, store);
@@ -361,7 +362,7 @@ export function useToastContext(): ToastContextValue {
 
 /**
  * Registers the DOM node the toast region renders into while this component is mounted
- * (`ToastSlot.tsx`): the reserved status band under an editor `Modal`'s header. Using the hook keeps
+ * (`ToastSlot.tsx`): the toast host inside an editor `Modal`. Using the hook keeps
  * the slot a plain layout `Box` that the provider portals into, so no modal re-implements the
  * region and every toast keeps one host. `active` lets the slot scroll its dialog back to the band
  * in the commit a toast appears, before the browser paints.

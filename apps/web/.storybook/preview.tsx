@@ -1,6 +1,9 @@
+// Mantine's stylesheets load before every other module (RULE-style-order): each of our `*.module.css`
+// files comes in through a component import, and at equal specificity the later stylesheet wins.
+import '@mantine/core/styles.css';
+import '@mantine/notifications/styles.css';
 import { useState, type ReactNode } from 'react';
 import { localStorageColorSchemeManager, MantineProvider } from '@mantine/core';
-import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
@@ -16,10 +19,6 @@ import { ToastProvider } from '../src/shared/ui/feedback/ToastProvider';
 import { cssVariablesResolver, theme } from '../src/shared/ui/theme/theme';
 import { createFakeChannelServer } from '../src/test/fake-channel-server';
 import { markStoryFinished } from '../src/visual/story-readiness';
-// The same two Mantine stylesheets the app shell loads (docs/ui-guide.md §5 rule 3); a story's
-// own layout is Mantine props or the feature's `*.module.css`.
-import '@mantine/core/styles.css';
-import '@mantine/notifications/styles.css';
 // The same self-hosted Studio desk typefaces as `src/main.tsx` (`docs/ui-guide.md` §12.1), so a
 // story renders -- and the visual layer captures -- the type the app paints.
 import '@fontsource-variable/bricolage-grotesque';
@@ -138,7 +137,6 @@ function StoryMantine({
       defaultColorScheme={colorScheme}
       colorSchemeManager={colorSchemeManager}
     >
-      <Notifications />
       {children}
     </MantineProvider>
   ) : (
@@ -148,7 +146,6 @@ function StoryMantine({
       defaultColorScheme="auto"
       forceColorScheme={colorScheme}
     >
-      <Notifications />
       {children}
     </MantineProvider>
   );

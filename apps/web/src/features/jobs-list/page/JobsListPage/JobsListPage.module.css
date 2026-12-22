@@ -8,3 +8,16 @@
 .tabularNums {
   font-variant-numeric: tabular-nums;
 }
+
+/* A prompt may hold a long unbroken token; it wraps in its cell, so the status keeps its column. */
+.title {
+  display: flex;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+/* A column exactly as wide as its content, so a status word is never cut. */
+.fit {
+  width: 1%;
+  white-space: nowrap;
+}

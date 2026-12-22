@@ -27,7 +27,7 @@ export const Empty = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('No series yet', { exact: true })).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: 'New series' })).toBeEnabled();
+    await expect(canvas.getAllByRole('button', { name: 'New series' })[0]).toBeEnabled();
   },
 });
 export const LoadError = meta.story({
@@ -47,7 +47,7 @@ export const LoadError = meta.story({
   },
 });
 export const Statuses = meta.story({
-  name: '[REQ-series-ui-003.S1] Statuses and disclosure',
+  name: '[REQ-series-ui-003.S1] Statuses',
   parameters: {
     apiClient: () =>
       createMockApiClient({
@@ -63,10 +63,8 @@ export const Statuses = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('No plan')).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole('button', { name: 'Show more' }));
     for (const label of ['Drafting', 'Proposed', 'Approved', 'Failed'])
       await expect(canvas.getByText(label)).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: 'Show less' })).toBeVisible();
   },
 });
 export const NewSeries = meta.story({
@@ -74,7 +72,7 @@ export const NewSeries = meta.story({
   parameters: { apiClient: () => createMockApiClient({ seriesList: async () => [] }).client },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('button', { name: 'New series' }));
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'New series' }))[0]!);
     const dialog = await within(document.body).findByRole('dialog', { name: 'New series' });
     await expect(within(dialog).getByLabelText(/Series title/i)).toBeVisible();
     await expect(within(dialog).getByRole('button', { name: 'Create series' })).toBeVisible();
@@ -94,7 +92,7 @@ export const RefusedDraft = meta.story({
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('button', { name: 'New series' }));
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'New series' }))[0]!);
     const dialog = await within(document.body).findByRole('dialog', { name: 'New series' });
     const title = within(dialog).getByLabelText(/Series title/i);
     await userEvent.type(title, 'Duplicate');
@@ -113,7 +111,7 @@ export const PendingCreate = meta.story({
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('button', { name: 'New series' }));
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'New series' }))[0]!);
     const dialog = await within(document.body).findByRole('dialog', { name: 'New series' });
     await userEvent.type(within(dialog).getByLabelText(/Series title/i), 'Pending');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create series' }));

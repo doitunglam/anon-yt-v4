@@ -1,0 +1,24 @@
+diff --git a/apps/web/src/shared/ui/primitives/LanguageSelect/LanguageSelect.tsx b/apps/web/src/shared/ui/primitives/LanguageSelect/LanguageSelect.tsx
+--- a/apps/web/src/shared/ui/primitives/LanguageSelect/LanguageSelect.tsx
++++ b/apps/web/src/shared/ui/primitives/LanguageSelect/LanguageSelect.tsx
+@@ -1,5 +1,5 @@
+ import type { ReactNode } from 'react';
+-import { Select, type SelectProps } from '@mantine/core';
++import { Autocomplete, type SelectProps } from '@mantine/core';
+ 
+ /** The languages a channel can publish in, English first and the rest A–Z. */
+ export const LANGUAGES: readonly string[] = [
+@@ -54,12 +54,6 @@
+   const stored = props.value ?? props.defaultValue;
+   const data = stored && !LANGUAGES.includes(stored) ? [stored, ...LANGUAGES] : [...LANGUAGES];
+   return (
+-    <Select
+-      {...props}
+-      data={data}
+-      searchable
+-      allowDeselect={false}
+-      nothingFoundMessage="No matching language"
+-    />
++    <Autocomplete {...(props as object)} data={data} />
+   );
+ }

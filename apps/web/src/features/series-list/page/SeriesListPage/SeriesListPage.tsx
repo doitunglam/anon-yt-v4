@@ -1,15 +1,20 @@
 import type { ReactNode } from 'react';
-import { Alert, Box, Button, Group, Paper, Skeleton, Stack, Text, Title } from '@mantine/core';
+import { Alert, Box, Button, Group, Stack, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { PlusIcon } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateSeriesInput, SeriesDetail } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
-import { TID, UI, useActionToast } from '../../../../shared/ui';
-import { SeriesListRow } from '../../components/SeriesListRow';
+import {
+  EntityCardGrid,
+  EntityListEmpty,
+  EntityListLoading,
+  TID,
+  UI,
+  useActionToast,
+} from '../../../../shared/ui';
+import { SeriesCard } from '../../components/SeriesCard';
 import { NewSeriesModal } from '../../modals/NewSeriesModal';
-import { SERIES_LIST_ROW_LIMIT } from '../../model/seriesStatus';
-import classes from './SeriesListPage.module.css';
 
 export interface SeriesListPageProps {
   channelId: string;
@@ -29,9 +34,8 @@ function errorMessage(error: unknown): string {
  *
  * One job per view: the owner scans the series of the selected channel and starts a new one. The
  * page owns its one `h1`, the primary `New series` action, the loading skeleton, the error alert,
- * the empty state (`No series yet`) and the flat, bounded rows. A bounded list shows the newest
- * `SERIES_LIST_ROW_LIMIT` rows and reveals the rest through `Show more` / `Show less` — never a
- * count the owner did not ask for (`RULE-concise-copy`).
+ * the empty state (`No series yet`) and the same card grid as the Channels page
+ * (`RULE-entity-list`) — never a count the owner did not ask for (`RULE-concise-copy`).
  *
  * `New series` opens `NewSeriesModal`; a confirmed create closes it, toasts `Series created` on the
  * page and opens the created series (P2-R5 creation dialog).
@@ -41,7 +45,6 @@ export function SeriesListPage({ channelId, onSelectSeries }: SeriesListPageProp
   const queryClient = useQueryClient();
   const { runWithToast } = useActionToast();
   const [dialogOpened, dialog] = useDisclosure(false);
-  const [expanded, expand] = useDisclosure(false);
 
   const seriesQuery = useQuery({
     // The key comes from the oRPC utilities (never a string key) while the fake servers' spies see
@@ -60,8 +63,6 @@ export function SeriesListPage({ channelId, onSelectSeries }: SeriesListPageProp
   );
 
   const series = seriesQuery.data ?? [];
-  const visible = expanded ? series : series.slice(0, SERIES_LIST_ROW_LIMIT);
-  const canExpand = series.length > SERIES_LIST_ROW_LIMIT;
 
   const handleCreate = (input: CreateSeriesInput): Promise<SeriesDetail> =>
     runWithToast(
@@ -94,14 +95,7 @@ export function SeriesListPage({ channelId, onSelectSeries }: SeriesListPageProp
 
       <Box component="section" aria-labelledby="series-list-heading">
         {seriesQuery.isLoading ? (
-          <Stack gap="xs" data-testid={TID.channelsLoadingSkeleton}>
-            <Text size="sm" c="dimmed">
-              Loading series…
-            </Text>
-            {[0, 1].map((index) => (
-              <Skeleton key={index} height={52} radius="md" />
-            ))}
-          </Stack>
+          <EntityListLoading label="Loading series…" testId={TID.channelsLoadingSkeleton} />
         ) : null}
 
         {seriesQuery.isError ? (
@@ -111,28 +105,20 @@ export function SeriesListPage({ channelId, onSelectSeries }: SeriesListPageProp
         ) : null}
 
         {seriesQuery.isSuccess && series.length === 0 ? (
-          <Paper withBorder p="lg" data-testid={TID.channelsEmptyState}>
-            <Text size="sm" c="dimmed">
-              No series yet
-            </Text>
-          </Paper>
+          <EntityListEmpty
+            message="No series yet"
+            newLabel={UI.newSeriesButton.name}
+            onNew={dialog.open}
+            testId={TID.channelsEmptyState}
+          />
         ) : null}
 
         {series.length > 0 ? (
-          <Stack gap="xs">
-            <Stack component="ul" gap="xs" className={classes.rows}>
-              {visible.map((item) => (
-                <SeriesListRow key={item.id} series={item} onSelectSeries={onSelectSeries} />
-              ))}
-            </Stack>
-            {canExpand ? (
-              <Group justify="center">
-                <Button variant="subtle" mih={{ base: 44, sm: 'auto' }} onClick={expand.toggle}>
-                  {expanded ? UI.showLessButton.name : UI.showMoreButton.name}
-                </Button>
-              </Group>
-            ) : null}
-          </Stack>
+          <EntityCardGrid newLabel={UI.newSeriesButton.name} onNew={dialog.open}>
+            {series.map((item) => (
+              <SeriesCard key={item.id} series={item} onSelectSeries={onSelectSeries} />
+            ))}
+          </EntityCardGrid>
         ) : null}
       </Box>
 

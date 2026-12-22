@@ -1,5 +1,6 @@
 import type { AgentEvent, SeriesDetail } from '@aio/contract';
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
+import { expectHeldForCapture, holdToastForCapture } from '../../../../../.storybook/capture';
 import preview from '../../../../../.storybook/preview';
 import { TID, UI } from '../../../../shared/ui';
 import { createFakeSeriesServer } from '../../../../test/fake-series-server';
@@ -307,7 +308,6 @@ export const ProposedWithSlate = meta.story({
     expectStoryRowRhythm(ideas, { label: 'Proposed slate ideas' });
     const checks = within(byId(canvas, UI.seriesChecklistSection)).getAllByTestId(TID.checklistRow);
     await expect(checks).toHaveLength(4);
-    expectStoryRowRhythm(checks, { label: 'Checklist rows' });
     await expect(
       within(byId(canvas, UI.plannedEpisodesSection)).getByText('No planned episodes yet'),
     ).toBeVisible();
@@ -596,6 +596,11 @@ export const RefreshFailedAfterApprove = meta.story({
     await userEvent.click(await findById(canvas, UI.approvePlanButton));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Plan approved'));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Refresh failed: Network down'));
+    // Both toasts are what the capture shows, so the success one is held past its auto-close.
+    const progressLine = () => screen.queryByTestId(TID.toastAutoCloseProgress);
+    await holdToastForCapture(progressLine);
+    expectHeldForCapture(progressLine);
+    await expect(toastRegion()).toHaveTextContent('Plan approved');
   },
 });
 
@@ -737,8 +742,8 @@ export const EditSeriesMobile = meta.story({
   },
 });
 
-export const LongNoteExpands = meta.story({
-  name: '[REQ-series-ui-007.S3] A truncated checklist note expands by click with no hover layer',
+export const LongNoteShowsInFull = meta.story({
+  name: '[REQ-series-ui-007.S3] A long checklist note shows in full with no hover layer',
   parameters: {
     apiClient: mockClient({
       ...PROPOSED,
@@ -758,14 +763,11 @@ export const LongNoteExpands = meta.story({
     const canvas = within(canvasElement);
     await heading(canvas);
     const checklist = within(byId(canvas, UI.seriesChecklistSection));
-    // The row itself is the disclosure: one real button per row (`TID.rowToggle`).
+    // A check is read, not operated: the whole note, no control, no hover layer (`RULE-checklist`).
     const row = canvas.getAllByTestId(TID.checklistRow)[0]!;
-    const more = within(row).getByTestId(TID.rowToggle);
-    await expect(more).toHaveAttribute('aria-expanded', 'false');
-    await userEvent.hover(more);
+    await expect(within(row).queryByRole('button')).toBeNull();
+    await userEvent.hover(row);
     await expect(screen.queryByRole(UI.tooltipPopup.role)).toBeNull();
-    await userEvent.click(more);
-    await expect(more).toHaveAttribute('aria-expanded', 'true');
     const note = checklist.getByText(VERY_LONG_NOTE);
     await waitFor(() => expect(note.scrollHeight).toBeLessThanOrEqual(note.clientHeight + 1));
   },

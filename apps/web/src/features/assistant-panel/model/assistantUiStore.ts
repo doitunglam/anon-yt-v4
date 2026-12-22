@@ -32,11 +32,17 @@ function getUiSnapshot(): AssistantUiState {
 }
 
 export function openAssistant(
-  selection: AssistantItemRefValue,
+  selection: AssistantItemRefValue | null,
   request = '',
   threadId: string | null = null,
 ): void {
   setUiState({ open: true, selection, request, threadId });
+}
+
+/** Points the open assistant at the item the owner navigated to; the typed request is kept. */
+export function selectAssistantItem(selection: AssistantItemRefValue): void {
+  if (uiState.selection?.kind === selection.kind && uiState.selection.id === selection.id) return;
+  setUiState({ selection });
 }
 
 export function closeAssistant(): void {

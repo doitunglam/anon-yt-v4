@@ -300,9 +300,9 @@ Layers: ut, web-e2e, ui, visual
 
 ### REQ-series-ui-001: Series navigation and creation
 
-- **Description**: The sidebar contains Channels, Series and Jobs. Series is disabled without a current header channel and exposes the focus-reachable Tooltip `Select a channel first`. Its link goes to `/channels/$channelId/series`; detail is `/channels/$channelId/series/$seriesId`. The header searchable Channel Select is on every route, follows the route channel or persisted valid selection, and switching channels preserves page kind. Channel detail has no Series section. List states include loading, error, empty `No series yet`, and flat rows; New series validates, guards pending submissions and dirty close.
+- **Description**: The sidebar contains Channels, Series and Jobs. Series is disabled without a current header channel and exposes the focus-reachable Tooltip `Select a channel first`. Its link goes to `/channels/$channelId/series`; detail is `/channels/$channelId/series/$seriesId`. The header searchable Channel Select is on every route, follows the route channel or persisted valid selection, and switching channels preserves page kind. Channel detail has no Series section. List states include loading, error, empty `No series yet`, and the same card grid as Channels ending in a dashed `New series` card (`RULE-entity-list`, owner 2026-12-22); New series validates, guards pending submissions and dirty close.
 - **MUST**:
-  - M1. The sidebar contains Channels, Series and Jobs. Series is disabled without a current header channel and exposes the focus-reachable Tooltip `Select a channel first`. Its link goes to `/channels/$channelId/series`; detail is `/channels/$channelId/series/$seriesId`. The header searchable Channel Select is on every route, follows the route channel or persisted valid selection, and switching channels preserves page kind. Channel detail has no Series section. List states include loading, error, empty `No series yet`, and flat rows; New series validates, guards pending submissions and dirty close.
+  - M1. The sidebar contains Channels, Series and Jobs. Series is disabled without a current header channel and exposes the focus-reachable Tooltip `Select a channel first`. Its link goes to `/channels/$channelId/series`; detail is `/channels/$channelId/series/$seriesId`. The header searchable Channel Select is on every route, follows the route channel or persisted valid selection, and switching channels preserves page kind. Channel detail has no Series section. List states include loading, error, empty `No series yet`, and the same card grid as Channels ending in a dashed `New series` card (`RULE-entity-list`, owner 2026-12-22); New series validates, guards pending submissions and dirty close.
 
 - **MUST NOT**:
   - N1. Do not render a Series section on channel detail or enable Series without a selected channel.
@@ -314,7 +314,7 @@ Layers: ut, web-e2e, ui, visual
 
 - **Given** a selected channel with zero, three, and four series and loading or error responses
 - **When** the owner opens its Series list
-- **Then** loading and error are distinct, empty reads `No series yet`, rows link to detail, and a bounded list uses `Show more` and `Show less` without counts
+- **Then** loading and error are distinct, empty reads `No series yet` with a `New series` action, every series is a card that links to its detail, and the grid ends with a dashed `New series` card
 
 #### Scenario REQ-series-ui-001.S2: New series validates and creates
 
@@ -623,9 +623,9 @@ Layers: ut, web-e2e, ui, visual
 
 ### REQ-series-ui-007: Checklist and planned episodes
 
-- **Description**: Show only this series checklist and ordered flat episode rows. Bound long lists with fade and Show more/Show less, never counts; long text expands by click or Enter.
+- **Description**: Show only this series checklist and ordered flat episode rows. Bound long lists with fade and Show more/Show less, never counts; long episode text expands by click or Enter, and a check always shows its whole criterion and note (`RULE-checklist`, owner 2026-12-22).
 - **MUST**:
-  - M1. Show only this series checklist and ordered flat episode rows. Bound long lists with fade and Show more/Show less, never counts; long text expands by click or Enter.
+  - M1. Show only this series checklist and ordered flat episode rows. Bound long lists with fade and Show more/Show less, never counts; long episode text expands by click or Enter, and a check always shows its whole criterion and note (`RULE-checklist`, owner 2026-12-22).
 
 - **MUST NOT**:
   - N1. Do not show another series checklist or unrequested counts.
@@ -653,10 +653,10 @@ Layers: ut, web-e2e, ui, visual
 Proves: M1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** a checklist note or episode detail is truncated
-- **When** the owner clicks or presses Enter on its expansion affordance
-- **Then** full text is revealed without an inner scrollbar or hover layer
-- **And** every repeated checklist, proposed-idea and planned-episode row ends in a fixed column holding one decorative (`aria-hidden`) disclosure caret that turns when the row opens, while the row stays its one button (P4-R3: a planned-episode row carries its title link, pill, `Produce` and caret as siblings, so its one disclosure button is the caret toggle, and opening it shows the full pitch with no second clamp control), and an opened row keeps an `xs` block gap above and below its text at every width (P2-R8)
+- **Given** a long checklist note and a truncated episode detail
+- **When** the owner reads the checklist, then clicks or presses Enter on the episode's expansion affordance
+- **Then** the check already shows its full criterion and note with no control, and the episode reveals its full text without an inner scrollbar or hover layer
+- **And** every repeated proposed-idea and planned-episode row ends in a fixed column holding one decorative (`aria-hidden`) disclosure caret that turns when the row opens, while the row stays its one button (P4-R3: a planned-episode row carries its title link, pill, `Produce` and caret as siblings, so its one disclosure button is the caret toggle, and opening it shows the full pitch with no second clamp control), and an opened row keeps an `xs` block gap above and below its text at every width (P2-R8)
 
 ### REQ-series-ui-008: Row rhythm and responsive layout
 

@@ -30,17 +30,16 @@ export interface EditorModalProps {
  * `RULE-edit-in-modal`, `RULE-layers`).
  *
  * Every editor `Modal` — `Edit channel`, `Add output`, `Custom fields` — is this same dialog: a
- * labelled header with one named close control, a reserved status band directly under the header,
+ * labelled header with one named close control, a toast host directly under the header,
  * and a body that holds the form. One frame means the dialog never drifts: the close control is
  * always the shared `IconAction` (so it names itself on hover, on focus and to assistive
  * technology), `Escape` and the dirty-draft confirmation stay on the same handler, and the modal is
  * full screen below `sm`.
  *
- * The band (`ToastSlot`) is the body's first row, directly under the sticky header, and it is where
- * a toast raised from inside the dialog renders (REQ-channel-015, ui-checklist C4). The band holds
- * the region's own layout space, so the form below it is pushed down and a toast can never cover the
- * header's close control on a phone or a field on a desktop. With no editor modal open the toast
- * region stays in its usual bottom-right corner.
+ * `ToastSlot` hosts the toasts raised while the dialog is open, so assistive technology hears them.
+ * From `sm` up they show in the viewport's top-left corner like every toast (`RULE-toast-place`) and
+ * a dialog that would lie under them moves just below; on a full-screen phone dialog they take a
+ * band under the header (REQ-channel-015, ui-checklist C4).
  */
 export function EditorModal({
   opened,
@@ -71,6 +70,7 @@ export function EditorModal({
       <Modal.Overlay />
       <Modal.Content
         radius={(fullScreen ?? mobile) ? 0 : 'lg'}
+        className={classes.content}
         data-testid={TID.modalViewportRoot}
       >
         <Modal.Header>

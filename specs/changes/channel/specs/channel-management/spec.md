@@ -309,7 +309,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 
 - **Proves**: M4, M6, N1, N7
 - **Layers**: ut
-- **Given** the owner is on `/channels`, has typed `"Macro Watch"` and emptied Language, and the server commits the next `channels.create` but its response is lost (the call fails with `"Network down"`)
+- **Given** the owner is on `/channels`, has typed `"Macro Watch"` and cleared the Language search (the `Select` falls back to `English`), and the server commits the next `channels.create` but its response is lost (the call fails with `"Network down"`)
 - **When** the owner submits, sees the error toast, and presses Create again without changing any field
 - **Then** both `channels.create` calls carried the same `requestId`
 - **And** the server has exactly one channel named `"Macro Watch"` (language `English`) and the list shows it once

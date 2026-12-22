@@ -40,13 +40,13 @@ const FAULTS = [
     id: '64-playbook-page-toast-top-right',
     patch: '64-playbook-page-toast-top-right.patch',
     description:
-      'Playbook page toasts sit top-right on desktop (1440px) instead of bottom-right (SF-P13, REQ-playbook-ui-007.S5)',
+      'Playbook page toasts sit top-right on desktop (1440px) instead of top-left (SF-P13, REQ-playbook-ui-007.S5)',
     guards: [
       {
         kind: 'playwright',
         spec: PLAYBOOK_ORACLES_SPEC,
         grep: 'REQ-playbook-ui-007.S5',
-        expectMatches: ['[oracle:expectPageToastsBottomRight]'],
+        expectMatches: ['[oracle:expectToastsTopLeft]'],
       },
     ],
   },
@@ -186,7 +186,8 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/features/shell/components/ChannelSwitcher/ChannelSwitcher.scenarios.test.tsx',
+        testFile:
+          'src/features/shell/components/ChannelSwitcher/ChannelSwitcher.scenarios.test.tsx',
         expectMatches: ['unmounts channel options while the switcher is closed'],
       },
     ],
@@ -199,7 +200,8 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
         expectMatches: ['REQ-playbook-ui-008.S2', 'REQ-playbook-ui-007.S4'],
       },
       {
@@ -217,8 +219,13 @@ const FAULTS = [
     guards: [
       {
         kind: 'storybook',
-        storyFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.stories.tsx',
-        expectMatches: ['REQ-playbook-ui-004.S2', 'REQ-playbook-ui-007.S3', 'REQ-playbook-ui-007.S5'],
+        storyFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.stories.tsx',
+        expectMatches: [
+          'REQ-playbook-ui-004.S2',
+          'REQ-playbook-ui-007.S3',
+          'REQ-playbook-ui-007.S5',
+        ],
       },
     ],
   },
@@ -299,8 +306,7 @@ const FAULTS = [
   {
     id: '91-jobs-approve-episode',
     patch: '91-jobs-approve-episode.patch',
-    description:
-      'SF-V17: Jobs approve/cancel accept episode runs instead of refusing them (P4-R7)',
+    description: 'SF-V17: Jobs approve/cancel accept episode runs instead of refusing them (P4-R7)',
     guards: [
       {
         kind: 'vitest',
@@ -327,13 +333,13 @@ const FAULTS = [
     id: '47-page-toast-top-right',
     patch: '47-page-toast-top-right.patch',
     description:
-      'Page-level Notifications back in the viewport top-right corner instead of the bottom-right corner D16 chooses, covering the profile header actions and the AppShell header band',
+      'Toasts in the viewport top-right corner instead of the one top-left corner (RULE-toast-place), covering the profile header actions',
     guards: [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'page toasts dock bottom-right on desktop',
-        expectMatches: ['[oracle:expectPageToastsBottomRight]', 'D16 bottom-right'],
+        grep: 'page toasts dock top-left on desktop',
+        expectMatches: ['[oracle:expectToastsTopLeft]', 'top-left corner'],
       },
     ],
   },
@@ -726,13 +732,14 @@ const FAULTS = [
   {
     id: '06-toasts-bottom-right',
     patch: '06-toasts-bottom-right.patch',
-    description: 'ToastProvider default bottom-right position covering EditChannelModal footer',
+    description:
+      'EditorModal without its ToastSlot, so the dialog neither hosts the toast nor moves clear of it',
     guards: [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'Saving EditChannelModal keeps toasts clear of modal footer',
-        expectMatches: ['[oracle:expectToastsClearOfDialog]'],
+        grep: 'a toast raised inside an editor modal shows in the same top-left corner',
+        expectMatches: ['toHaveCount'],
       },
     ],
   },
@@ -819,8 +826,8 @@ const FAULTS = [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'page toasts dock bottom-right on desktop',
-        expectMatches: ['[oracle:expectPageToastsBottomRight]', 'D16 bottom-right'],
+        grep: 'page toasts dock top-left on desktop',
+        expectMatches: ['[oracle:expectToastsTopLeft]', 'top-left corner'],
       },
     ],
   },
@@ -1179,7 +1186,8 @@ const FAULTS = [
   {
     id: '81-episode-title-unclamped',
     patch: '81-episode-title-unclamped.patch',
-    description: 'SF-V04: Episode header renders an unclamped title without a title attribute (REQ-video-ui-003.S1)',
+    description:
+      'SF-V04: Episode header renders an unclamped title without a title attribute (REQ-video-ui-003.S1)',
     guards: [
       {
         kind: 'vitest',
@@ -1192,7 +1200,8 @@ const FAULTS = [
   {
     id: '82-episode-activity-idle-placeholder',
     patch: '82-episode-activity-idle-placeholder.patch',
-    description: 'SF-V05: Episode detail renders an idle placeholder inside the activity zone when idle (REQ-video-ui-004.S1)',
+    description:
+      'SF-V05: Episode detail renders an idle placeholder inside the activity zone when idle (REQ-video-ui-004.S1)',
     guards: [
       {
         kind: 'vitest',
@@ -1205,11 +1214,13 @@ const FAULTS = [
   {
     id: '83-episode-retry-when-exhausted',
     patch: '83-episode-retry-when-exhausted.patch',
-    description: 'SF-V06: Episode detail offers Retry when checklistExhausted is true (REQ-video-ui-004.S3)',
+    description:
+      'SF-V06: Episode detail offers Retry when checklistExhausted is true (REQ-video-ui-004.S3)',
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.scenarios.test.tsx',
+        testFile:
+          'src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.scenarios.test.tsx',
         testName: 'REQ-video-ui-004.S3',
         expectMatches: ['REQ-video-ui-004.S3'],
       },
@@ -1218,7 +1229,8 @@ const FAULTS = [
   {
     id: '84-episode-rework-inline-form',
     patch: '84-episode-rework-inline-form.patch',
-    description: 'SF-V07: Rework renders an inline form inside the step row instead of opening a Modal (REQ-video-ui-008.S1)',
+    description:
+      'SF-V07: Rework renders an inline form inside the step row instead of opening a Modal (REQ-video-ui-008.S1)',
     guards: [
       {
         kind: 'vitest',
@@ -1231,7 +1243,8 @@ const FAULTS = [
   {
     id: '85-episode-steps-review-switch',
     patch: '85-episode-steps-review-switch.patch',
-    description: 'SF-V08: Production steps section renders a review Switch or Move up button (REQ-video-ui-005.S4)',
+    description:
+      'SF-V08: Production steps section renders a review Switch or Move up button (REQ-video-ui-005.S4)',
     guards: [
       {
         kind: 'vitest',
@@ -1244,7 +1257,8 @@ const FAULTS = [
   {
     id: '86-episode-cut-pinned-version-link',
     patch: '86-episode-cut-pinned-version-link.patch',
-    description: 'SF-V09: Cut row uses moveId instead of pinned version move segment (REQ-video-ui-006.S1)',
+    description:
+      'SF-V09: Cut row uses moveId instead of pinned version move segment (REQ-video-ui-006.S1)',
     guards: [
       {
         kind: 'vitest',
@@ -1257,7 +1271,8 @@ const FAULTS = [
   {
     id: '87-episode-composition-no-painted',
     patch: '87-episode-composition-no-painted.patch',
-    description: 'SF-V10: EpisodeComposition omits data-preview-painted="true" readiness attribute (REQ-video-ui-007.S1)',
+    description:
+      'SF-V10: EpisodeComposition omits data-preview-painted="true" readiness attribute (REQ-video-ui-007.S1)',
     guards: [
       {
         kind: 'vitest',
@@ -1270,7 +1285,8 @@ const FAULTS = [
   {
     id: '88-episode-edit-fields-closes-on-save',
     patch: '88-episode-edit-fields-closes-on-save.patch',
-    description: 'SF-V11: Edit episode fields closes modal on save instead of staying open clean (REQ-video-ui-008.S2)',
+    description:
+      'SF-V11: Edit episode fields closes modal on save instead of staying open clean (REQ-video-ui-008.S2)',
     guards: [
       {
         kind: 'vitest',
@@ -1284,14 +1300,15 @@ const FAULTS = [
     id: '89-video-page-toast-top-right',
     patch: '89-video-page-toast-top-right.patch',
     description:
-      'SF-V13: Video page toasts sit top-right on desktop (1440px) instead of bottom-right (REQ-video-ui-008.S4)',
+      'SF-V13: Video page toasts sit top-right on desktop (1440px) instead of top-left (REQ-video-ui-008.S4)',
     guards: [
       {
         kind: 'playwright',
-        requiresFile: 'apps/web/src/features/episode-detail/modals/ReworkStepModal/ReworkStepModal.tsx',
+        requiresFile:
+          'apps/web/src/features/episode-detail/modals/ReworkStepModal/ReworkStepModal.tsx',
         spec: VIDEO_ORACLES_SPEC,
         grep: 'REQ-video-ui-008.S4',
-        expectMatches: ['[oracle:expectPageToastsBottomRight]'],
+        expectMatches: ['[oracle:expectToastsTopLeft]'],
       },
     ],
   },
@@ -1303,7 +1320,8 @@ const FAULTS = [
     guards: [
       {
         kind: 'playwright',
-        requiresFile: 'apps/web/src/features/episode-detail/modals/ReworkStepModal/ReworkStepModal.tsx',
+        requiresFile:
+          'apps/web/src/features/episode-detail/modals/ReworkStepModal/ReworkStepModal.tsx',
         spec: VIDEO_ORACLES_SPEC,
         grep: 'REQ-video-ui-010.S3',
         expectMatches: ['[oracle:expectNoHoverOnlyLayers]'],
@@ -1431,6 +1449,70 @@ const FAULTS = [
         spec: 'e2e/ai-support-oracles.spec.ts',
         grep: 'REQ-ai-support-008.S1',
         expectMatches: ['[oracle:expectTokenForms]'],
+      },
+    ],
+  },
+  {
+    id: '101-checklist-truncated',
+    patch: '101-checklist-truncated.patch',
+    description: 'ChecklistRow cuts the criterion to one line (RULE-checklist)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/primitives/ChecklistRow/ChecklistRow.test.tsx',
+        expectMatches: ['shows the mark, whole criterion and whole note'],
+      },
+    ],
+  },
+  {
+    id: '102-job-title-internal-key',
+    patch: '102-job-title-internal-key.patch',
+    description: 'A production run is titled by its internal prompt key (RULE-human-titles)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/lib/jobTitle.test.ts',
+        expectMatches: ['not its internal prompt key'],
+      },
+    ],
+  },
+  {
+    id: '103-language-free-text',
+    patch: '103-language-free-text.patch',
+    description: 'Language accepts free text again (RULE-choice-select)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/primitives/LanguageSelect/LanguageSelect.test.tsx',
+        expectMatches: ['never keeps free text'],
+      },
+    ],
+  },
+  {
+    id: '104-assistant-in-page-flow',
+    patch: '104-assistant-in-page-flow.patch',
+    description:
+      'The assistant takes space in the page and moves its content (RULE-assistant-layer)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-panel.spec.ts',
+        grep: 'UIC-C7',
+        expectMatches: ['the page keeps its layout under the open panel'],
+      },
+    ],
+  },
+  {
+    id: '105-mantine-styles-after-modules',
+    patch: '105-mantine-styles-after-modules.patch',
+    description:
+      'Mantine styles load after component CSS modules and win, greying the entity avatar (RULE-style-order)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/series-list.spec.ts',
+        grep: 'drawn exactly like a channel card',
+        expectMatches: ['avatarFont'],
       },
     ],
   },

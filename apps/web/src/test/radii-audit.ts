@@ -177,7 +177,9 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
     document.querySelectorAll('[role="dialog"].mantine-Modal-content, .mantine-Modal-content'),
   ).filter((modal) => {
     const cs = window.getComputedStyle(modal);
-    return cs.display !== 'none' && cs.visibility !== 'hidden' && modal.getBoundingClientRect().width > 0;
+    return (
+      cs.display !== 'none' && cs.visibility !== 'hidden' && modal.getBoundingClientRect().width > 0
+    );
   });
 
   const pageLayer = document.getElementById('storybook-root') ?? document.body;
@@ -194,7 +196,9 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
     interactiveSubtle: boolean;
   }
 
-  const allElements = root ? [scope, ...Array.from(scope.querySelectorAll('*'))] : Array.from(document.querySelectorAll('body *'));
+  const allElements = root
+    ? [scope, ...Array.from(scope.querySelectorAll('*'))]
+    : Array.from(document.querySelectorAll('body *'));
   const surfaces: Surface[] = [];
 
   for (const el of allElements) {
@@ -295,10 +299,7 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
     }
     const parent = nearestBorderedAncestor(child.el);
     if (parent && isCardSurface(parent.el)) {
-      nonControlChildrenPerCard.set(
-        parent.el,
-        (nonControlChildrenPerCard.get(parent.el) ?? 0) + 1,
-      );
+      nonControlChildrenPerCard.set(parent.el, (nonControlChildrenPerCard.get(parent.el) ?? 0) + 1);
     }
   }
 
@@ -386,7 +387,12 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
             for (const corner of corners) {
               if (corner.pr <= 1.5) continue;
               const d = Math.max(0, Math.min(corner.dx, corner.dy));
-              if (corner.dx < corner.pr && corner.dy < corner.pr && corner.dx >= -1 && corner.dy >= -1) {
+              if (
+                corner.dx < corner.pr &&
+                corner.dy < corner.pr &&
+                corner.dx >= -1 &&
+                corner.dy >= -1
+              ) {
                 if (d <= 1.5) {
                   if (Math.abs(corner.cr - corner.pr) > 1.5 && !parentClips) {
                     problems.push(
@@ -420,6 +426,15 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
   }
 
   // 3. Adjacent rounded surfaces (< xs spacing)
+  const scrollRegionOf = (el: Element): Element | null => {
+    let node = el.parentElement;
+    while (node && node !== document.body) {
+      const { overflowY } = window.getComputedStyle(node);
+      if (overflowY === 'auto' || overflowY === 'scroll') return node;
+      node = node.parentElement;
+    }
+    return null;
+  };
   if (checkAdjacent) {
     const candidates = surfaces.filter(
       (s) => (hasAnyRadius(s.radii) && (s.bg || s.border || s.outline)) || s.interactiveSubtle,
@@ -436,6 +451,9 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
         if (a.layer !== b.layer) continue;
         if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
         if (isApprovedGroup(a.el, b.el)) continue;
+        // Content inside a scrolling region is cut at that region's edge, so its layout box may lie
+        // under a fixed neighbour (the assistant's composer) without ever being drawn beside it.
+        if (scrollRegionOf(a.el) !== scrollRegionOf(b.el)) continue;
 
         const gx = Math.max(0, b.rect.left - a.rect.right, a.rect.left - b.rect.right);
         const gy = Math.max(0, b.rect.top - a.rect.bottom, a.rect.top - b.rect.bottom);

@@ -1,7 +1,4 @@
-export {
-  AskAssistantButton,
-  type AskAssistantButtonProps,
-} from './components/AskAssistantButton';
+export { AskAssistantButton, type AskAssistantButtonProps } from './components/AskAssistantButton';
 export { ProposalCard, type ProposalCardProps } from './components/ProposalCard';
 export {
   ProposedBadge,
@@ -17,6 +14,7 @@ export {
 export {
   closeAssistant,
   openAssistant,
+  selectAssistantItem,
   useAssistantUi,
   type AssistantUiState,
 } from './model/assistantUiStore';

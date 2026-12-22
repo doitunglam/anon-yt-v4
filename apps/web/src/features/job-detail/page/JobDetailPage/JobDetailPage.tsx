@@ -1,22 +1,11 @@
 import { useMemo, type ReactNode } from 'react';
-import {
-  Alert,
-  Anchor,
-  Badge,
-  Button,
-  Card,
-  Group,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-} from '@mantine/core';
+import { Alert, Anchor, Button, Card, Group, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AgentEvent, JobStatus } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
 import { useActionToast } from '../../../../shared/ui';
-import { StatusBadge } from '../../../../shared/ui';
+import { StatusBadge, jobTitle, shortRunId } from '../../../../shared/ui';
 import { EventTimeline } from '../../components/EventTimeline';
 import { useJobEvents } from '../../hooks/useJobEvents';
 import classes from './JobDetailPage.module.css';
@@ -46,18 +35,6 @@ function statusFromEvent(event: AgentEvent): JobStatus {
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
 }
-
-/**
- * The stream connection as the owner reads it: one noun per state, sentence case (ui-checklist D5).
- * Mantine never shows the raw enum, so `reconnecting` is a word and not a status code.
- */
-const CONNECTION_LABELS: Record<string, string> = {
-  connecting: 'Connecting',
-  connected: 'Connected',
-  reconnecting: 'Reconnecting',
-  closed: 'Closed',
-  error: 'Error',
-};
 
 export interface JobDetailPageProps {
   runId: string;
@@ -133,7 +110,7 @@ function ApprovalCard({
 }
 
 /**
- * One run's page: its id and status lead, then whatever the run needs next (a decision, a failure,
+ * One run's page: what it does and its status lead (`RULE-human-titles`), then whatever the run needs next (a decision, a failure,
  * its final message) and finally the live event timeline (docs/ui-guide.md §1 rules 1–5).
  *
  * The status shown is the newest event's, so it moves as the stream does; the page re-reads the run
@@ -215,7 +192,10 @@ export function JobDetailPage({
   const episodeHref =
     isEpisodeRun && jobQuery.data?.episodeId ? `/episodes/${jobQuery.data.episodeId}` : null;
   const showApprovalControls =
-    !isSeriesRun && !isPlaybookMoveRun && !isEpisodeRun && latestEvent?.type === 'awaiting_approval';
+    !isSeriesRun &&
+    !isPlaybookMoveRun &&
+    !isEpisodeRun &&
+    latestEvent?.type === 'awaiting_approval';
   const showCancelButton =
     !isSeriesRun &&
     !isPlaybookMoveRun &&
@@ -263,13 +243,13 @@ export function JobDetailPage({
           <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
             <Stack gap="xs" miw={0}>
               <Title order={1} size="h2" className={classes.wrapAnywhere}>
-                {runId}
+                {jobQuery.data ? jobTitle(jobQuery.data) : 'Job'}
               </Title>
               <Group gap="sm" wrap="wrap">
                 <StatusBadge status={effectiveStatus} />
-                <Badge variant="light" color="gray" radius="sm">
-                  Stream: {CONNECTION_LABELS[connectionState] ?? connectionState}
-                </Badge>
+                <Text size="xs" c="dimmed" ff="monospace">
+                  {shortRunId(runId)}
+                </Text>
               </Group>
             </Stack>
 

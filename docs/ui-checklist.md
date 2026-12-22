@@ -33,9 +33,11 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **C1** ⛔ At most one primary (`variant="filled"`) `Button` per view; peers use `default`, `light`, or `subtle`. (`manual: CH-C1`)
 - [ ] **C2** Three or more secondary actions collapse into a `Menu`; one or two show as inline icons (no one/two-item menus). Reorder is drag and drop only, never `Move up` / `Move down`.
 - [ ] **C3** ⛔ Destructive actions confirm in place (button-over-button, e.g. the header's inline trash `Delete channel…` → `Confirm delete` + `Cancel`), never in a confirmation `Modal` and never behind a one-item `⋯` menu (D12). `color="red"` is used only on destructive/error states. (`auto: in-place-destructive-confirm`)
-- [ ] **C4** ⛔ Every async mutation uses immediate pending toast then concise `<Thing> saved/created/deleted/updated` success or persistent specific error; toasts clear dialog controls; a page toast docks bottom-right from `sm` up and along the bottom of a phone, never over the AppShell header or navbar or a focused page control (D16). (`auto: expectToastsClearOfDialog, expectPageToastsBottomRight`)
+- [ ] **C4** ⛔ Every async mutation uses immediate pending toast then concise `<Thing> saved/created/deleted/updated` success or persistent specific error; toasts clear dialog controls; every toast shows in the viewport's top-left corner under the header (a band under it below `sm`), never over the header, a dialog control or a focused page control (`RULE-toast-place`). (`auto: expectToastsClearOfDialog, expectToastsTopLeft`)
 - [ ] **C5** While a detail-page write is pending, conflicting write buttons are disabled and form inputs are read-only (`REQ-channel-018`).
 - [ ] **C6** ⛔ Clickables and status pills provide pointer, focus and pressed feedback; hover changes foreground/background/border colour only and opens no layer. (`auto: expectHoverColourOnly, expectNoHoverOnlyLayers`)
+- [ ] **C7** The assistant opens from the header button on every page as a layer; nothing on the page moves or resizes when it opens (`RULE-assistant-layer`).
+- [ ] **C8** A field with a known set of values is a `Select`, not a `TextInput` (`RULE-choice-select`).
 
 ## D. States & Copy
 
@@ -45,6 +47,8 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **D4** ⛔ No explainer paragraphs in the flow; labels name things, and every control whose effect is not obvious states its consequence via the `RULE-explain` ladder (ui-guide §12.5). (`manual: CH-D4`)
 - [ ] **D5** Sentence case everywhere; buttons start with a verb; one noun per entity and one verb per action. (`auto: expectSentenceCase`)
 - [ ] **D6** Omit unrequested counts; use `Show more` / `Show less`, short gate copy, and concise success toasts. (`auto: expectNoCounts`)
+- [ ] **D7** No raw id, internal prompt key, enum value or node path as a title or label; no status word is cut (`RULE-human-titles`).
+- [ ] **D8** A checklist shows every criterion and note in full (`RULE-checklist`).
 
 ## E. Accessibility & Keyboard
 

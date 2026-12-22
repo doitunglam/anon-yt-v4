@@ -1,0 +1,11 @@
+diff --git a/apps/web/src/shared/ui/lib/jobTitle.ts b/apps/web/src/shared/ui/lib/jobTitle.ts
+--- a/apps/web/src/shared/ui/lib/jobTitle.ts
++++ b/apps/web/src/shared/ui/lib/jobTitle.ts
+@@ -12,7 +12,6 @@
+  * work it does. The run id is never a title.
+  */
+ export function jobTitle(job: Pick<Job, 'kind' | 'prompt'>): string {
+-  if (job.kind && job.kind !== 'job') return JOB_KIND_TITLES[job.kind];
+   return job.prompt?.trim() || 'Job';
+ }
+ 

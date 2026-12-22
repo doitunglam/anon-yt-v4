@@ -18,7 +18,7 @@ import type { JobStatus } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
 import { useActionToast } from '../../../../shared/ui';
 import { StatusBadge } from '../../../../shared/ui';
-import { formatTimestamp } from '../../../../shared/ui';
+import { formatTimestamp, jobTitle, shortRunId } from '../../../../shared/ui';
 import classes from './JobsListPage.module.css';
 
 export interface JobsListPageProps {
@@ -44,9 +44,8 @@ interface NewJobValues {
  * every field error is rendered by the Mantine input that owns it. A failed create is reported in
  * an `Alert` beside the form and the prompt stays as typed, so a retry needs no retyping.
  *
- * The list names each run by its id (`Code`, monospace, tabular digits), its prompt and its status,
- * and every timestamp is rendered in the owner's locale rather than as a raw ISO string
- * (ui-checklist D6).
+ * The list names each run by what it does (`jobTitle`, `RULE-human-titles`); the short run id is a
+ * quiet reference beside it, and every timestamp is in the owner's locale (ui-checklist D6).
  */
 export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
   const { orpc } = useApi();
@@ -176,7 +175,7 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>Job</Table.Th>
-                    <Table.Th visibleFrom="sm">Prompt</Table.Th>
+                    <Table.Th visibleFrom="sm">Run</Table.Th>
                     <Table.Th>Status</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
@@ -188,33 +187,29 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
                           <Anchor
                             href={`/jobs/${encodeURIComponent(job.runId)}`}
                             size="sm"
-                            ff="monospace"
+                            fw={600}
                             mih={{ base: 44, sm: 'auto' }}
+                            className={classes.title}
                             onClick={(e) => {
                               e.preventDefault();
                               onSelectJob(job.runId);
                             }}
                           >
-                            {job.runId}
-                          </Anchor>
-                          {job.prompt ? (
-                            <Text size="xs" c="dimmed" lineClamp={1} hiddenFrom="sm">
-                              {job.prompt}
+                            <Text component="span" inherit lineClamp={2}>
+                              {jobTitle(job)}
                             </Text>
-                          ) : null}
-                          <Text size="xs" c="dimmed" ff="monospace" className={classes.tabularNums}>
-                            Updated {formatTimestamp(job.updatedAt)}
+                          </Anchor>
+                          <Text size="xs" c="dimmed" className={classes.tabularNums}>
+                            {`Updated ${formatTimestamp(job.updatedAt)}`}
                           </Text>
                         </Stack>
                       </Table.Td>
-                      <Table.Td visibleFrom="sm">
-                        {job.prompt ? (
-                          <Text size="sm" lineClamp={2}>
-                            {job.prompt}
-                          </Text>
-                        ) : null}
+                      <Table.Td visibleFrom="sm" className={classes.fit}>
+                        <Text size="xs" c="dimmed" ff="monospace">
+                          {shortRunId(job.runId)}
+                        </Text>
                       </Table.Td>
-                      <Table.Td w={104}>
+                      <Table.Td className={classes.fit}>
                         <StatusBadge status={job.status as JobStatus} />
                       </Table.Td>
                     </Table.Tr>

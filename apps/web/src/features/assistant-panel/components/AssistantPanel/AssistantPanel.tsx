@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -30,10 +30,7 @@ import {
   useActionToast,
 } from '../../../../shared/ui';
 import { useAssistantStream } from '../../hooks/useAssistantStream';
-import {
-  closeAssistant,
-  useAssistantUi,
-} from '../../model/assistantUiStore';
+import { closeAssistant, useAssistantUi } from '../../model/assistantUiStore';
 import { ITEM_KIND_LABELS, TURN_STATUS_LABELS } from '../../model/labels';
 import type {
   AssistantItemRefValue,
@@ -47,8 +44,10 @@ import classes from './AssistantPanel.module.css';
 /**
  * The one shared `AssistantPanel` (REQ-ai-support-001, 002, 003, 008).
  *
- * Mounted once by the root layout; an item's `AskAssistantButton` opens it with that item selected
- * and an optional request prefilled. It always renders the server's state: every mutation either
+ * Mounted once by the root layout and opened from the app header on every page. It is a layer over
+ * the page, never a column in it: opening it moves nothing underneath (`RULE-assistant-layer`). It is
+ * not modal, so the owner keeps working on the page beside it; `Escape` inside it closes it and focus
+ * returns to the control that opened it. It always renders the server's state: every mutation either
  * replaces a card with the server's response or re-reads `getThread` after an error
  * (REQ-ai-support-001 M4, M5). Controls disable while any mutation is pending.
  */
@@ -159,6 +158,8 @@ export function AssistantPanel({
   // Only a first-load failure is rendered inline; mutation failures are toasted and re-read.
   const [loadError, setLoadError] = useState<string | null>(null);
   const composingRef = useRef(false);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   // A `Proposed change` badge reopens the panel on that proposal's own thread (M3).
   const threadIdInUse = ui.threadId ?? threadId;
 
@@ -166,6 +167,17 @@ export function AssistantPanel({
   useEffect(() => {
     if (requestPrefill.length > 0) setComposer(requestPrefill);
   }, [requestPrefill]);
+
+  // The layer takes focus when it opens and hands it back when it closes.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const opener = document.activeElement as HTMLElement | null;
+    composerRef.current?.focus({ preventScroll: true });
+    return () => {
+      const active = document.activeElement;
+      if (active === null || active === document.body) opener?.focus({ preventScroll: true });
+    };
+  }, [isOpen]);
 
   const refreshThread = useCallback(async () => {
     let next: AssistantThread;
@@ -381,10 +393,17 @@ export function AssistantPanel({
     }
   };
 
-  const assistantMessages = useMemo(
-    () => (thread?.messages ?? []).filter((message) => message.role === 'assistant'),
-    [thread],
-  );
+  // The newest message sits at the end of the conversation, so that is where it opens and follows.
+  const messageCount = thread?.messages.length ?? 0;
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  }, [isOpen, messageCount, stream.replyText]);
+
+  const close = () => {
+    closeAssistant();
+    onOpenChange?.(false);
+  };
 
   if (!isOpen) return null;
 
@@ -396,12 +415,16 @@ export function AssistantPanel({
     <Paper
       component="aside"
       aria-label={UI.assistantPanel.name}
-      withBorder
-      radius="md"
-      p="md"
+      radius={0}
+      shadow="md"
       className={classes.panel}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.stopPropagation();
+        close();
+      }}
     >
-      <Stack gap="md">
+      <Stack component="header" gap="sm" className={classes.head}>
         <Group justify="space-between" align="center" gap="sm" wrap="wrap" miw={0}>
           <Title order={2}>{UI.assistantPanel.name}</Title>
           <Group gap="sm" align="center" wrap="wrap" miw={0}>
@@ -429,13 +452,7 @@ export function AssistantPanel({
                 </Button>
               </Button.Group>
             </Box>
-            <IconAction
-              label={UI.assistantCloseButton.name}
-              onClick={() => {
-                closeAssistant();
-                onOpenChange?.(false);
-              }}
-            >
+            <IconAction label={UI.assistantCloseButton.name} onClick={close}>
               <XIcon size={18} aria-hidden="true" />
             </IconAction>
           </Group>
@@ -450,7 +467,20 @@ export function AssistantPanel({
             </Text>
           </Group>
         )}
+      </Stack>
 
+      <Box className={classes.toasts}>
+        <ToastSlot />
+      </Box>
+
+      <Stack
+        ref={scrollRef}
+        gap="md"
+        className={classes.conversation}
+        role="group"
+        aria-label="Conversation"
+        tabIndex={0}
+      >
         <Stack gap="sm" data-testid={TID.assistantThread}>
           {(thread?.messages ?? []).map((message) => {
             const isOwner = message.role === 'owner';
@@ -460,6 +490,7 @@ export function AssistantPanel({
                 component="article"
                 aria-label={isOwner ? 'You' : 'Assistant'}
                 withBorder={false}
+                shadow="none"
                 radius={isOwner ? 'sm' : 0}
                 px={isOwner ? 'sm' : 0}
                 py="xs"
@@ -497,6 +528,7 @@ export function AssistantPanel({
               component="article"
               aria-label="Assistant"
               withBorder={false}
+              shadow="none"
               radius={0}
               px={0}
               py="xs"
@@ -579,33 +611,29 @@ export function AssistantPanel({
             <Text size="sm">{loadError}</Text>
           </Alert>
         )}
+      </Stack>
 
-        <Box>
-          <ToastSlot />
-          <Stack component="footer" gap="xs">
-            <Textarea
-              aria-label={UI.assistantComposer.name}
-              autosize
-              minRows={2}
-              maxRows={5}
-              value={composer}
-              disabled={pending}
-              onChange={(event) => setComposer(event.currentTarget.value)}
-            />
-            <Group justify="flex-end">
-              <Button
-                variant="filled"
-                mih={{ base: 44, sm: 'auto' }}
-                disabled={pending || streaming}
-                onClick={() => void submit()}
-              >
-                {UI.assistantSendButton.name}
-              </Button>
-            </Group>
-          </Stack>
-        </Box>
-
-        {assistantMessages.length === 0 && liveReply.length === 0 && null}
+      <Stack component="footer" gap="xs" className={classes.foot}>
+        <Textarea
+          ref={composerRef}
+          aria-label={UI.assistantComposer.name}
+          autosize
+          minRows={2}
+          maxRows={5}
+          value={composer}
+          disabled={pending}
+          onChange={(event) => setComposer(event.currentTarget.value)}
+        />
+        <Group justify="flex-end">
+          <Button
+            variant="filled"
+            mih={{ base: 44, sm: 'auto' }}
+            disabled={pending || streaming}
+            onClick={() => void submit()}
+          >
+            {UI.assistantSendButton.name}
+          </Button>
+        </Group>
       </Stack>
     </Paper>
   );
