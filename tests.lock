@@ -87,7 +87,7 @@
   "apps/web/e2e/channels-custom-fields.spec.ts": "d4cf66b44c97a2789086da32d4a7ab0c03ab1885f7ee473cb00a59597198cc7c",
   "apps/web/e2e/channels-live-update.spec.ts": "f1595590cef300ee40b7617ff02945f24200df4a9d77241a5f24e17185199d4e",
   "apps/web/e2e/channels-output-plan.spec.ts": "60d24f83111aa7dc90b40dd1fe30672fca9c00672a144af531b473ffb7ffc93d",
-  "apps/web/e2e/channels-overview.spec.ts": "6bc9227acaf4c4a207e499ec06f6d76f1fc52d710ce98909c86de7fa6216c79a",
+  "apps/web/e2e/channels-overview.spec.ts": "d51e72550b53bb80fe2592401677fb90bc089a0f31af0e97bf691ca9c1b38e21",
   "apps/web/e2e/channels-stale-tabs.spec.ts": "676711c6bc3cc5c395e5a5158478f4641afe8cfd904568a168187155a84f64ed",
   "apps/web/e2e/channels-toasts-and-delete.spec.ts": "68e75293f37be8e1e338a652800f8d09b41cfd812fe52576ac798ff5bd18ac10",
   "apps/web/e2e/editor-focus.spec.ts": "5779ad2541f8b968b62bf05a46a5bee231e6fab49562f23ee859b15acdd67f8d",
