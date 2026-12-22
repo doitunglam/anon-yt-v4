@@ -3,18 +3,10 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ChannelDetail, FieldDefinition, OutputType } from '@aio/contract';
 import { TID, UI } from '../../../../shared/ui';
-import { createFakeChannelServer } from '../../../../test/fake-channel-server';
+import { createFakeChannelServer, type FakeChannelServer } from '../../../../test/fake-channel-server';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../../../test/mock-api';
 import { renderWithProviders } from '../../../../test/render';
-import {
-  channelField,
-  editChannelButton,
-  findEditChannelModal,
-  findToastRegion,
-  scriptStep,
-  stepPauseToggle,
-  toastRegion,
-} from '../../../../test/channel-fixtures';
+import { channelField, editChannelButton, findEditChannelModal, findToastRegion, scriptStep, stepPauseToggle, toastRegion, descriptionInput, editSeriesEpisodeFieldsButton, findSeriesEpisodeFieldsModal, openEditModal, renderWithServer, waitForDetail, withChannelFields } from '../../../../test/channel-fixtures';
 import { ChannelDetailPage } from './ChannelDetailPage';
 
 function renderChannelDetail(
@@ -1032,10 +1024,11 @@ describe('REQ-channel-032 Edit channel Modal and read-only profile header', () =
         screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name }),
       ).toHaveTextContent('Channel saved'),
     );
-    expect(
-      screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
-    ).toBeInTheDocument();
-    expect(within(modal).getByText('No changes')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+      ).not.toBeInTheDocument(),
+    );
     const profileHeader = screen
       .getAllByRole('banner', { hidden: true })
       .find((el) => within(el).queryByTestId(TID.channelHeaderMeta) !== null);
@@ -1045,7 +1038,7 @@ describe('REQ-channel-032 Edit channel Modal and read-only profile header', () =
     );
   });
 
-  it('[REQ-channel-032.S2] a dirty-draft confirm raised during an in-flight save closes the Modal once the save lands clean', async () => {
+  it('[REQ-channel-032.S2] [DR7] [DR8] Escape during an in-flight save asks nothing, and the Modal closes once the save lands', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([
       makeDefaultChannelDetail({ id: 'ch_1', description: 'Original server description.' }),
@@ -1073,22 +1066,20 @@ describe('REQ-channel-032 Edit channel Modal and read-only profile header', () =
     );
     await hold.arrived;
 
-    // The save is pending and the draft is still dirty, so closing asks the owner to confirm.
+    // The draft is still dirty while the save runs, yet nothing closes or asks to discard it.
     expect(within(modal).getByText(/1 unsaved change/)).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(
-      within(modal).getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }),
-    ).toBeInTheDocument();
+      within(modal).queryByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }),
+    ).not.toBeInTheDocument();
 
-    // The save lands and the draft is clean: the stale prompt must not survive with nothing to
-    // discard, and the Modal the owner already asked to close closes on its own.
     hold.release();
     await waitFor(() =>
       expect(
         screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.queryByText(/Discard 0 unsaved changes\?/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Discard \d+ unsaved changes?\?/)).not.toBeInTheDocument();
   });
 });
 
@@ -1264,4 +1255,281 @@ describe('REQ-channel-036 distinct token forms on ChannelDetailPage', () => {
       }),
     ).not.toBeInTheDocument();
   });
+});
+
+describe('DR8 editors close on success', () => {
+type User = ReturnType<typeof userEvent.setup>;
+type Id = { role: string; name: string | RegExp };
+
+const renderPage = (server: FakeChannelServer) =>
+  renderWithServer((id) => <ChannelDetailPage channelId={id} />, server, 'ch_1');
+
+const get = (scope: HTMLElement, id: Id) => within(scope).getByRole(id.role, { name: id.name });
+const dialog = () => screen.queryByRole('dialog');
+const expectClosed = async () => waitFor(() => expect(dialog()).not.toBeInTheDocument());
+const expectFocus = async (element: () => HTMLElement) =>
+  waitFor(() => expect(element()).toHaveFocus());
+const page = (id: Id) => () => screen.getByRole(id.role, { name: id.name });
+
+/** While a save runs, neither `Escape` nor the close control takes the editor or its draft away. */
+async function expectSaveBlocksClosing(user: User, modal: HTMLElement, closeName: string) {
+  await user.keyboard('{Escape}');
+  await user.click(within(modal).getByRole('button', { name: closeName }));
+  expect(dialog()).toBeInTheDocument();
+  expect(
+    within(modal).queryByRole(UI.discardChangesButton.role, {
+      name: UI.discardChangesButton.name,
+    }),
+  ).not.toBeInTheDocument();
+}
+
+describe('[DR8] Edit channel closes on success', () => {
+  async function editDescription(user: User) {
+    const modal = await openEditModal(user);
+    await user.clear(descriptionInput(modal));
+    await user.type(descriptionInput(modal), 'New description.');
+    return modal;
+  }
+  const save = (modal: HTMLElement) => get(modal, UI.saveChannelChangesButton);
+
+  it('[DR8] [DR7] a save blocks closing, then closes with no discard question, a page toast and focus on the opener', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer();
+    renderPage(server);
+    await waitForDetail();
+    const modal = await editDescription(user);
+    const hold = server.hold('update');
+    await user.click(save(modal));
+    await hold.arrived;
+    await expectSaveBlocksClosing(user, modal, 'Close edit channel');
+
+    hold.release();
+    await expectClosed();
+    expect(toastRegion()).toHaveTextContent('Channel saved');
+    await expectFocus(editChannelButton);
+  });
+
+  it('[DR8] an Add value link gone after the save hands focus to Edit channel', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([
+      withChannelFields({ channelFieldValues: { 'sign-off': 'Stay curious' } }),
+    ]);
+    renderPage(server);
+    await waitForDetail();
+    const link = UI.addFieldValueButton('Tagline');
+    await user.click(screen.getByRole(link.role, { name: link.name }));
+    const modal = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    await user.type(get(modal, UI.attributeValueInput('Tagline')), 'Follow the money');
+    await user.click(save(modal));
+
+    await expectClosed();
+    await waitFor(() =>
+      expect(screen.queryByRole(link.role, { name: link.name })).not.toBeInTheDocument(),
+    );
+    await expectFocus(editChannelButton);
+  });
+
+  it('[DR8] a failure keeps the editor open with the draft', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer();
+    renderPage(server);
+    await waitForDetail();
+    const modal = await editDescription(user);
+    server.failNext('update', 'Store refused');
+    await user.click(save(modal));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Store refused'));
+    expect(descriptionInput(modal)).toHaveValue('New description.');
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  it('[DR8] a conflict keeps the editor open with the draft', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([withChannelFields()]);
+    renderPage(server);
+    await waitForDetail();
+    server.changeElsewhere('ch_1', (channel) => {
+      channel.fieldDefinitions = channel.fieldDefinitions.map((definition) =>
+        definition.key === 'tagline' ? { ...definition, label: 'Motto' } : definition,
+      );
+    });
+    const modal = await openEditModal(user);
+    await user.click(get(modal, UI.attributeAddRowButton));
+    const names = within(modal).getAllByRole(UI.attributeNameInput.role, {
+      name: UI.attributeNameInput.name,
+    });
+    await user.type(names.at(-1)!, 'Closing Note');
+    await user.click(save(modal));
+    await waitFor(() => expect(modal).toHaveTextContent('Load latest'));
+    expect(names.at(-1)).toHaveValue('Closing Note');
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  it('[DR8] a partial save keeps the editor open with what was not saved', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([withChannelFields()]);
+    renderPage(server);
+    await waitForDetail();
+    const modal = await editDescription(user);
+    const tagline = get(modal, UI.attributeValueInput('Tagline'));
+    await user.clear(tagline);
+    await user.type(tagline, 'New tagline');
+    server.failNext('setFieldValues', 'Values store down');
+    await user.click(save(modal));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Values store down'));
+    expect(tagline).toHaveValue('New tagline');
+    expect(server.current('ch_1')?.description).toBe('New description.');
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  it('[DR8] saved but refresh failed closes', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([withChannelFields()]);
+    renderPage(server);
+    await waitForDetail();
+    const modal = await openEditModal(user);
+    const tagline = get(modal, UI.attributeValueInput('Tagline'));
+    await user.clear(tagline);
+    await user.type(tagline, 'New tagline');
+    server.failNext('get', 'Read store down');
+    await user.click(save(modal));
+    await expectClosed();
+    expect(toastRegion()).toHaveTextContent('Saved, but refresh failed: Read store down');
+  });
+});
+
+describe('[DR8] Series and episode fields closes on success', () => {
+  async function addField(user: User) {
+    await user.click(editSeriesEpisodeFieldsButton());
+    const modal = await findSeriesEpisodeFieldsModal();
+    await user.click(get(modal, UI.attributeAddRowButton));
+    const names = within(modal).getAllByRole(UI.attributeNameInput.role, {
+      name: UI.attributeNameInput.name,
+    });
+    await user.type(names.at(-1)!, 'Closing Note');
+    return { modal, name: names.at(-1)! };
+  }
+  const save = (modal: HTMLElement) => get(modal, UI.saveFieldsButton);
+
+  it('[DR8] [DR7] a save blocks closing, then closes with a page toast and focus on the opener', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer();
+    renderPage(server);
+    await waitForDetail();
+    const { modal } = await addField(user);
+    const hold = server.hold('setFieldDefinitions');
+    await user.click(save(modal));
+    await hold.arrived;
+    await expectSaveBlocksClosing(user, modal, 'Close series and episode fields');
+
+    hold.release();
+    await expectClosed();
+    expect(toastRegion()).toHaveTextContent('Fields saved');
+    await expectFocus(editSeriesEpisodeFieldsButton);
+  });
+
+  it.each([
+    ['failure', 'INTERNAL_SERVER_ERROR', 'Store refused'],
+    ['conflict', 'CONFLICT', 'Load latest'],
+  ])('[DR8] a %s keeps the editor open with the draft', async (_case, code, shown) => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer();
+    renderPage(server);
+    await waitForDetail();
+    const { modal, name } = await addField(user);
+    server.failNext('setFieldDefinitions', 'Store refused', code);
+    await user.click(save(modal));
+    await waitFor(() => expect(document.body).toHaveTextContent(shown));
+    expect(name).toHaveValue('Closing Note');
+    expect(dialog()).toBeInTheDocument();
+  });
+});
+
+describe('[DR8] Edit output closes on success', () => {
+  const pencil = UI.editOutputBriefButton('Script');
+  const outputName = UI.editOutputModal('Script');
+  const opener = page(pencil);
+  async function editBrief(user: User) {
+    await user.click(opener());
+    const modal = await screen.findByRole(outputName.role, { name: outputName.name });
+    const brief = get(modal, UI.outputBriefInput);
+    await user.clear(brief);
+    await user.type(brief, 'Tight script.');
+    return { modal, brief };
+  }
+  const save = (modal: HTMLElement) => get(modal, UI.saveChannelChangesButton);
+
+  it('[DR8] [DR7] a save blocks closing, then closes with a page toast and focus on the opener', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer();
+    renderPage(server);
+    await waitForDetail();
+    const { modal } = await editBrief(user);
+    const hold = server.hold('updateOutputPlan');
+    await user.click(save(modal));
+    await hold.arrived;
+    await expectSaveBlocksClosing(user, modal, UI.addOutputCloseButton.name);
+
+    hold.release();
+    await expectClosed();
+    expect(toastRegion()).toHaveTextContent('Output saved');
+    await expectFocus(opener);
+  });
+
+  it('[DR8] a failure keeps the editor open with the draft', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer();
+    renderPage(server);
+    await waitForDetail();
+    const { modal, brief } = await editBrief(user);
+    server.failNext('updateOutputPlan', 'Store refused');
+    await user.click(save(modal));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Store refused'));
+    expect(brief).toHaveValue('Tight script.');
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  it('[DR8] a conflict on the same output keeps the editor open with the draft', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer();
+    const { refetch } = renderPage(server);
+    await waitForDetail();
+    const { modal } = await editBrief(user);
+    server.changeElsewhere('ch_1', (channel) => {
+      channel.outputPlan.types = channel.outputPlan.types.map((type) =>
+        type.name === 'Script' ? { ...type, brief: 'Their brief.' } : type,
+      );
+    });
+    await user.click(save(modal));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan changed elsewhere'));
+    // The page now holds their version; the owner's draft is still here.
+    await refetch();
+    // Queried again: the field may have been replaced since it was typed into.
+    expect(get(modal, UI.outputBriefInput)).toHaveValue('Tight script.');
+    expect(dialog()).toBeInTheDocument();
+  });
+});
+
+describe('[DR7] Add output', () => {
+  it('[DR7] nothing closes it while its save runs', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([
+      makeDefaultChannelDetail({ fieldDefinitions: [channelField('tagline', 'Tagline')] }),
+    ]);
+    renderPage(server);
+    await waitForDetail();
+    await user.click(screen.getByRole('button', { name: /Add output/ }));
+    const modal = await screen.findByRole(UI.addOutputModal.role, {
+      name: UI.addOutputModal.name,
+    });
+    await user.type(get(modal, UI.outputNameInput), 'Trailer');
+    const hold = server.hold('updateOutputPlan');
+    await user.click(get(modal, UI.saveNewOutputButton));
+    await hold.arrived;
+    await expectSaveBlocksClosing(user, modal, UI.addOutputCloseButton.name);
+    hold.release();
+    await expectClosed();
+  });
+});
 });

@@ -29,6 +29,13 @@ async function openSceneNeedModal(user: ReturnType<typeof userEvent.setup>) {
   return screen.findByRole(UI.sceneNeedModal.role, { name: UI.sceneNeedModal.name });
 }
 
+/** `DR2`: below `sm` the editor is a bottom sheet, as tall as its content. */
+function expectBottomSheet(dialog: HTMLElement): void {
+  const sheet = dialog.closest('[data-size]');
+  expect(sheet).toHaveAttribute('data-size', 'auto');
+  expect(sheet).toHaveStyle({ '--drawer-align': 'flex-end' });
+}
+
 describe('PlaybookListPage', () => {
   it('[REQ-playbook-ui-001.S3] distinguishes loading state from empty state without inline forms', async () => {
     mountPlaybookList({ playbookListMoves: () => new Promise(() => {}) });
@@ -62,7 +69,8 @@ describe('PlaybookListPage', () => {
     const empty = await screen.findByTestId(TID.playbookEmptyState);
     expect(within(empty).getByText('No moves yet', { exact: true })).toBeInTheDocument();
     expect(
-      screen.getAllByRole(UI.testSceneNeedButton.role, { name: UI.testSceneNeedButton.name }).length,
+      screen.getAllByRole(UI.testSceneNeedButton.role, { name: UI.testSceneNeedButton.name })
+        .length,
     ).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole(UI.sceneNeedModal.role)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(UI.sceneNeedIntentInput.name)).not.toBeInTheDocument();
@@ -405,7 +413,9 @@ describe('PlaybookListPage', () => {
 
     await screen.findAllByTestId(TID.playbookMoveCard);
     expect(screen.queryByText(/Shared library of reusable visual moves/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Match a scene need against active playbook/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Match a scene need against active playbook/i),
+    ).not.toBeInTheDocument();
 
     const trigger = screen.getByRole(UI.playbookInfo('scene need').role, {
       name: UI.playbookInfo('scene need').name,
@@ -432,12 +442,14 @@ describe('PlaybookListPage', () => {
       expect(within(card).queryByRole('menuitem')).not.toBeInTheDocument();
       expect(within(card).queryByRole('switch')).not.toBeInTheDocument();
       expect(within(card).queryByRole('button', { name: /^Reorder / })).not.toBeInTheDocument();
-      expect(within(card).queryByRole('button', { name: /^Move (up|down)/ })).not.toBeInTheDocument();
+      expect(
+        within(card).queryByRole('button', { name: /^Move (up|down)/ }),
+      ).not.toBeInTheDocument();
     }
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
-  it('[REQ-playbook-ui-007.S4] Test scene need modal renders full-screen on mobile', async () => {
+  it('[REQ-playbook-ui-007.S4] Test scene need drawer is a bottom sheet on mobile', async () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       (query: string) =>
         ({
@@ -455,7 +467,7 @@ describe('PlaybookListPage', () => {
     mountPlaybookList({ playbookListMoves: async () => NOMINAL_MOVES });
 
     const dialog = await openSceneNeedModal(user);
-    expect(dialog.closest('[data-full-screen]')).toHaveAttribute('data-full-screen', 'true');
+    expectBottomSheet(dialog);
     expect(
       within(dialog).getByRole(UI.sceneNeedSubmitButton.role, {
         name: UI.sceneNeedSubmitButton.name,

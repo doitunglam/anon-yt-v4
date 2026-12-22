@@ -16,6 +16,7 @@ import {
   episodeStatusLabel,
   toastReason,
   useActionToast,
+  useReturnToOpener,
 } from '../../../../shared/ui';
 import { EpisodeActivityZone } from '../../components/EpisodeActivityZone';
 import { EpisodeCutsCard } from '../../components/EpisodeCutsCard';
@@ -112,6 +113,10 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
         ? document.activeElement
         : null,
     );
+  const rememberFieldsOpener = useReturnToOpener(
+    fieldsEditor.opened,
+    UI.editEpisodeFieldsButton.name,
+  );
   const activityRef = useRef<HTMLElement>(null);
 
   const episodeQuery = useQuery({
@@ -247,13 +252,23 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
   if (episodeQuery.isError || !episode) {
     const notFound = (episodeQuery.error as { code?: string } | null)?.code === 'NOT_FOUND';
     return notFound ? (
-      <Alert color="red" variant="light" title="Episode not found" data-testid={TID.episodeNotFoundAlert}>
+      <Alert
+        color="red"
+        variant="light"
+        title="Episode not found"
+        data-testid={TID.episodeNotFoundAlert}
+      >
         <Text size="sm">
           This episode does not exist or was removed. <Anchor href="/">Go to channels</Anchor>
         </Text>
       </Alert>
     ) : (
-      <Alert color="red" variant="light" title="Could not load episode" data-testid={TID.episodeLoadErrorAlert}>
+      <Alert
+        color="red"
+        variant="light"
+        title="Could not load episode"
+        data-testid={TID.episodeLoadErrorAlert}
+      >
         <Text size="sm">{refusalReason(episodeQuery.error)}</Text>
       </Alert>
     );
@@ -293,11 +308,15 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
   async function startRework(notes: string): Promise<{ saved: boolean }> {
     if (!reworkStep) return { saved: false };
     const step = reworkStep;
-    const saved = await runAction('rework', () => client.episodes.rework({ episodeId, step, notes }), {
-      pending: 'Starting rework…',
-      success: 'Rework started',
-      error: 'Could not rework step',
-    });
+    const saved = await runAction(
+      'rework',
+      () => client.episodes.rework({ episodeId, step, notes }),
+      {
+        pending: 'Starting rework…',
+        success: 'Rework started',
+        error: 'Could not rework step',
+      },
+    );
     return { saved };
   }
 
@@ -338,7 +357,13 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
       <EntityHeader
         title={episode.title}
         heading={
-          <Title order={1} lineClamp={2} title={episode.title} data-line-clamp="2" className={classes.title}>
+          <Title
+            order={1}
+            lineClamp={2}
+            title={episode.title}
+            data-line-clamp="2"
+            className={classes.title}
+          >
             {episode.title}
           </Title>
         }
@@ -394,6 +419,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
           value: fieldValueText(fieldValues[field.key]),
           onAddValue: () => {
             rememberOpener();
+            rememberFieldsOpener();
             setFieldsEditor({ opened: true, focusKey: field.key });
           },
         }))}
@@ -403,6 +429,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
           fields.length > 0
             ? () => {
                 rememberOpener();
+                rememberFieldsOpener();
                 setFieldsEditor({ opened: true, focusKey: null });
               }
             : undefined
@@ -455,9 +482,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
         }}
       />
 
-      {compositionQuery.data ? (
-        <EpisodePlayer props={compositionQuery.data} draft={draft} />
-      ) : null}
+      {compositionQuery.data ? <EpisodePlayer props={compositionQuery.data} draft={draft} /> : null}
 
       <EpisodeCutsCard cuts={episode.cuts} />
 

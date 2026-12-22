@@ -1,23 +1,31 @@
-/**
- * A dialog that would lie under the toast corner starts just below the toasts while they are up
- * (`ToastSlot.tsx` measures and sets the attribute). The vertical inset `5dvh` is Mantine's own
- * modal offset, which already sits above the dialog.
- */
-.content[data-toast-clear] {
-  align-self: flex-start;
-  margin-top: calc(var(--toast-clearance) - var(--modal-y-offset, 5dvh));
-  max-height: calc(100dvh - var(--toast-clearance) - var(--modal-y-offset, 5dvh));
+.content {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100dvh;
+  overflow: visible;
 }
 
-/**
- * The editor modal's action footer (docs/ui-guide.md §4 "Detail / editor overlay").
- *
- * Below `sm` the modal is full screen and its body scrolls; the footer (dirty count, Cancel, Save)
- * sticks to the bottom of the screen so the owner can always see what is unsaved and save it, and
- * it clears the phone's home indicator with the safe-area inset.
- */
+.body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.body > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.body > form > :first-child {
+  flex: 1 0 auto;
+}
+
 .footer {
   min-width: 0;
+  margin-top: auto;
   position: sticky;
   bottom: 0;
   z-index: 2;
@@ -28,8 +36,36 @@
   border-top: 1px solid var(--mantine-color-default-border);
 }
 
-@media (max-width: 47.99em) {
+@media (width < $mantine-breakpoint-sm) {
+  .content {
+    height: auto;
+    overflow: hidden;
+    max-height: calc(100dvh - var(--mantine-spacing-md));
+    border-radius: var(--mantine-radius-lg) var(--mantine-radius-lg) 0 0;
+  }
+
   .footer {
     padding-bottom: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* On medium screens the drawer crosses the toast corner, so reserve a band. */
+@media (width < $mantine-breakpoint-md) {
+  .content :global(.mantine-Notifications-root)[data-position='top-left'] {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+    margin-block-end: var(--mantine-spacing-sm);
+  }
+}
+
+@media (width >= $mantine-breakpoint-md) {
+  .content {
+    max-width: calc(100vw - 28rem);
+  }
+
+  .content :global(.mantine-Notifications-root)[data-position='top-left'] {
+    left: calc(100% - 100vw + var(--mantine-spacing-md));
   }
 }

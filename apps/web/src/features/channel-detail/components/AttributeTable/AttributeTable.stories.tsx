@@ -135,7 +135,7 @@ export const ChannelFieldsAttributeTable = meta.story({
     );
 
     await step(
-      'filling new row and saving settles Channel saved toast in dialog band',
+      'filling new row and saving closes the dialog with Channel saved on the page',
       async () => {
         const appendedRow = scoped.getAllByTestId(TID.attributeRow)[3]!;
         const appendedName = within(appendedRow).getByRole(UI.attributeNameInput.role, {
@@ -161,7 +161,11 @@ export const ChannelFieldsAttributeTable = meta.story({
             screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name }),
           ).toHaveTextContent('Channel saved'),
         );
-        await waitFor(() => expect(scoped.getByText('No changes')).toBeInTheDocument());
+        await waitFor(() =>
+          expect(
+            screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+          ).toBeNull(),
+        );
         if (document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }

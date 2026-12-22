@@ -471,7 +471,7 @@ export const EditSeriesClean = meta.story({
 });
 
 export const EditSeriesSaved = meta.story({
-  name: '[REQ-series-ui-004.S1] [REQ-series-ui-009.S2] [REQ-series-ui-010.S6] Edit series saved stays open',
+  name: '[REQ-series-ui-004.S1] [REQ-series-ui-009.S2] [REQ-series-ui-010.S6] Edit series saved closes',
   tags: ['visual-viewport'],
   parameters: {
     apiClient: (() => {
@@ -494,8 +494,11 @@ export const EditSeriesSaved = meta.story({
     await userEvent.type(title, 'Hidden Leverage');
     await userEvent.click(byId(modal, UI.saveSeriesChangesButton));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Series saved'));
-    await expect(byId(portal(), UI.editSeriesModal)).toBeVisible();
-    await expect(modal.getByText('No changes')).toBeVisible();
+    await waitFor(() =>
+      expect(
+        portal().queryByRole(UI.editSeriesModal.role, { name: UI.editSeriesModal.name }),
+      ).toBeNull(),
+    );
   },
 });
 

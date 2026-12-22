@@ -11,7 +11,9 @@ describe('InfoTip (D1/D7)', () => {
 
   it('[REQ-channel-027.S3] never opens on hover or focus, only on click/tap/Enter', async () => {
     vi.useFakeTimers();
-    renderWithProviders(<InfoTip subject="Sponsor policy" description="Whether paid reads are allowed." />);
+    renderWithProviders(
+      <InfoTip subject="Sponsor policy" description="Whether paid reads are allowed." />,
+    );
 
     const trigger = screen.getByRole('button', { name: 'About Sponsor policy' });
     fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
@@ -54,6 +56,7 @@ describe('InfoTip (D1/D7)', () => {
       name: UI.seriesEpisodeFieldsExplanationDrawer.name,
     });
     expect(drawer).toHaveTextContent('Full legend and failure explanation.');
+    expect(screen.getAllByTestId(TID.drawerOverlay)).toHaveLength(1);
 
     fireEvent.keyDown(drawer, { key: 'Escape' });
     expect(
@@ -61,5 +64,6 @@ describe('InfoTip (D1/D7)', () => {
         name: UI.seriesEpisodeFieldsExplanationDrawer.name,
       }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByTestId(TID.drawerOverlay)).not.toBeInTheDocument();
   });
 });

@@ -1,9 +1,10 @@
-import { Button } from '@mantine/core';
-import { screen, waitFor } from '@testing-library/react';
+import { Button, MantineProvider } from '@mantine/core';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '../../../../test/render';
 import { useActionToast } from '../../feedback/useActionToast';
+import { ToastProvider } from '../../feedback/ToastProvider';
 import { TID, UI } from '../../lib/test-ids';
 import { EditorModal } from './EditorModal';
 
@@ -35,6 +36,20 @@ function hiddenFromAssistiveTech(node: Element): boolean {
 }
 
 describe('EditorModal', () => {
+  it('[DR5] slides the editor from its edge with a nonzero transition', async () => {
+    render(
+      <MantineProvider>
+        <ToastProvider>
+          <EditorModal opened onClose={() => undefined} title="Edit thing" closeLabel="Close editor">
+            <Button>Save thing</Button>
+          </EditorModal>
+        </ToastProvider>
+      </MantineProvider>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Edit thing' });
+    expect(dialog.style.transitionProperty).toContain('transform');
+    expect(dialog.style.transitionDuration).not.toBe('0ms');
+  });
   it('[REQ-video-ui-008.S2] [UIC-C4] a toast raised inside the dialog lives in the dialog subtree, announced while the modal is open', async () => {
     const user = userEvent.setup();
     renderWithProviders(<SavingDialog />);

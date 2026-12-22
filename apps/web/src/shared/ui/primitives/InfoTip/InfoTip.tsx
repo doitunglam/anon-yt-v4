@@ -4,6 +4,7 @@ import {
   Drawer,
   Popover,
   Text,
+  useMantineTheme,
   factory,
   useProps,
   useStyles,
@@ -11,6 +12,8 @@ import {
   type Factory,
   type StylesApiProps,
 } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
+import { drawerMotion } from '../../overlays/drawerMotion';
 import { InfoIcon } from '@phosphor-icons/react';
 import { TID, UI } from '../../lib/test-ids';
 import classes from './InfoTip.module.css';
@@ -101,6 +104,8 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
     rootSelector: 'root',
   });
 
+  const theme = useMantineTheme();
+  const mobile = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.01em))`);
   const [opened, setOpened] = useState(false);
   const openedRef = useRef(opened);
   openedRef.current = opened;
@@ -166,13 +171,16 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
           opened={opened}
           onClose={closeLayer}
           title={drawerTitle ?? label}
-          position="right"
+          position={mobile ? 'bottom' : 'right'}
+          overlayProps={{ fixed: true, ...{ 'data-testid': TID.drawerOverlay } }}
           closeButtonProps={{
             'aria-label': UI.closeExplanationButton.name,
             mih: { base: 44, sm: 28 },
             miw: { base: 44, sm: 28 },
           }}
-          transitionProps={{ duration: 0 }}
+          transitionProps={drawerMotion}
+          size={mobile ? 'auto' : 'md'}
+          classNames={{ content: classes.drawerContent }}
         >
           {typeof description === 'string' ? <Text size="sm">{description}</Text> : description}
         </Drawer>

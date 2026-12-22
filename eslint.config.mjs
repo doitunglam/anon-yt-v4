@@ -42,6 +42,11 @@ const CONTAINER_WITH_CLICK =
 const webUiBaseRules = [
   ...colorLiteralRules,
   {
+    selector:
+      ':matches(JSXOpeningElement[name.name="Drawer"], JSXOpeningElement[name.object.name="Drawer"]) > JSXAttribute[name.name="transitionProps"] Property[key.name="duration"][value.value=0]',
+    message: 'Drawer motion uses the shared transition; do not disable it.',
+  },
+  {
     selector: CONTAINER_WITH_CLICK,
     message:
       'No click handler on a container element. Use a Mantine interactive component (Button, ActionIcon, Anchor, NavLink, UnstyledButton) so keyboard and focus work (docs/ui-guide.md §6 Accessibility).',
@@ -169,6 +174,27 @@ export default tseslint.config(
               name: '@mantine/notifications',
               message:
                 'Only shared/ui/feedback hosts toasts (RULE-toast-place); use useActionToast from shared/ui.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // All application drawers and modals use the shared layer implementations.
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/shared/ui/**', 'apps/web/src/**/*.test.tsx', 'apps/web/src/test/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            NO_BREADCRUMBS,
+            { name: '@mantine/notifications', message: 'Use the shared toast provider.' },
+            {
+              name: '@mantine/core',
+              importNames: ['Modal', 'Drawer'],
+              message: 'Use a shared overlay.',
             },
           ],
         },

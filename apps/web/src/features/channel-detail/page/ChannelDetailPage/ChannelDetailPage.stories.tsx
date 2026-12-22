@@ -836,9 +836,9 @@ export const SavePendingDisabled = meta.story({
       await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
     });
 
-    await step('M2: the answer clears read-only and keeps one update', async () => {
+    await step('M2: the answer closes the editor and keeps one update', async () => {
       hold.release();
-      await waitFor(() => expect(description).not.toHaveAttribute('readonly'));
+      await waitFor(() => expect(description).not.toBeInTheDocument());
       await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
       await expect(server.current('ch_1')?.description).toBe('Edited once.');
     });
@@ -1121,7 +1121,7 @@ export const ValidationErrorRetriesTheDraft = meta.story({
       await expect(byId(modal, UI.channelDetailDescriptionInput)).toHaveValue('Draft to keep.');
     });
 
-    await step('Save again sends the same draft and the input becomes clean', async () => {
+    await step('Save again sends the same draft and closes the editor', async () => {
       await userEvent.click(byId(modal, UI.saveChannelChangesButton));
       await waitFor(() => expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(2));
       await expect(server.spies.channelsUpdate.mock.calls[1]?.[0]).toEqual({
@@ -1130,7 +1130,9 @@ export const ValidationErrorRetriesTheDraft = meta.story({
       });
       await expect(server.current('ch_1')?.description).toBe('Draft to keep.');
       await waitFor(() =>
-        expect(byId(modal, UI.channelDetailDescriptionInput)).toHaveValue('Draft to keep.'),
+        expect(
+          screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+        ).toBeNull(),
       );
     });
   },
@@ -1980,7 +1982,11 @@ export const EditChannelModalSave = meta.story({
     await userEvent.type(desc, 'Updated lean description.');
     await userEvent.click(byId(modal, UI.saveChannelChangesButton));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Channel saved'));
-    await expect(modal.getByText('No changes')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+      ).toBeNull(),
+    );
     await expect(await canvas.findByText('Updated lean description.')).toBeInTheDocument();
   },
 });
