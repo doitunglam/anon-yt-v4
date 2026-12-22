@@ -862,7 +862,7 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     void startBtn;
   });
 
-  it('[REQ-video-ui-008.S2] [REQ-video-ui-008.S3] Edit fields stays open clean on save, preserves dirty drafts across refresh and CONFLICT, and confirms dirty Escape', async () => {
+  it('[REQ-video-ui-008.S2] [REQ-video-ui-008.S3] Edit fields closes on save, preserves dirty drafts across refresh and CONFLICT, and confirms dirty Escape', async () => {
     const user = userEvent.setup();
     const ep = makeDefaultEpisodeDetail();
     const channel = makeDefaultChannelDetail({
@@ -935,26 +935,40 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     });
     expect(tickersInput).toHaveValue('NVDA');
 
-    // Save -> modal stays open in clean No changes state with Episode fields saved in ToastSlot
+    // Save closes the dialog with `Episode fields saved` on the page (DR8)
     await user.click(saveBtn);
-    await waitFor(() => {
-      expect(within(modal).getByText('No changes')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.editEpisodeFieldsModal.role, { name: UI.editEpisodeFieldsModal.name }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText('Episode fields saved')).toBeInTheDocument();
+
+    await user.click(editBtn);
+    const reopened = await screen.findByRole(UI.editEpisodeFieldsModal.role, {
+      name: UI.editEpisodeFieldsModal.name,
     });
-    expect(saveBtn).toBeDisabled();
-    expect(within(modal).getByText('Episode fields saved')).toBeInTheDocument();
+    expect(within(reopened).getByText('No changes')).toBeInTheDocument();
+    const reopenedSave = within(reopened).getByRole(UI.saveFieldsButton.role, {
+      name: UI.saveFieldsButton.name,
+    });
+    const reopenedTickers = within(reopened).getByRole(
+      UI.attributeValueInput('Key Tickers').role,
+      { name: UI.attributeValueInput('Key Tickers').name },
+    );
 
     // CONFLICT keeps dirty draft and shows persistent error in ToastSlot
-    await user.clear(tickersInput);
-    await user.type(tickersInput, 'TSLA');
+    await user.clear(reopenedTickers);
+    await user.type(reopenedTickers, 'TSLA');
     rejectNextSave = apiRefusal('CONFLICT', 'Field changed elsewhere');
-    await user.click(saveBtn);
-    expect(await within(modal).findByText(/Field changed elsewhere/i)).toBeInTheDocument();
-    expect(tickersInput).toHaveValue('TSLA');
+    await user.click(reopenedSave);
+    expect(await within(reopened).findByText(/Field changed elsewhere/i)).toBeInTheDocument();
+    expect(reopenedTickers).toHaveValue('TSLA');
 
     // Dirty Escape confirms in place and returns focus to Edit fields trigger
     await user.keyboard('{Escape}');
     await user.click(
-      within(modal).getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
+      within(reopened).getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
     );
     await waitFor(() => {
       expect(
@@ -1011,4 +1025,122 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     const root = await screen.findByTestId(TID.modalViewportRoot);
     expect(root).toHaveAttribute('data-full-screen', 'true');
   });
+});
+
+describe('DR8 editors close on success', () => {
+type User = ReturnType<typeof userEvent.setup>;
+
+function setup(initial: Record<string, string> = { key_tickers: 'AAPL' }) {
+  const episode = makeDefaultEpisodeDetail();
+  const channel = makeDefaultChannelDetail({
+    id: episode.channelId,
+    fieldDefinitions: [episodeField('key_tickers', 'Key Tickers', { filledBy: 'owner' })],
+  });
+  const values: Record<string, string | string[]> = { ...initial };
+  const refuse: { next: Error | null } = { next: null };
+  let held: Promise<void> | null = null;
+  const base = createMockApiClient({
+    channelsGet: async () => channel,
+    seriesGet: async () => makeDefaultSeriesDetail({ id: episode.seriesId }),
+    channelsGetFieldValues: async (input) => ({ ...input, values: { ...values } }),
+    channelsSetFieldValues: async (input) => {
+      await held;
+      if (refuse.next) throw refuse.next;
+      for (const [key, value] of Object.entries(input.values)) {
+        if (value === null) delete values[key];
+        else values[key] = value;
+      }
+      return { ...input, values: { ...values } };
+    },
+  });
+  const episodes = {
+    get: async () => structuredClone(episode),
+    composition: async () => null,
+    events: async () => (async function* () {})(),
+  };
+  renderWithProviders(<EpisodeDetailPage episodeId={episode.id} />, {
+    client: { ...base.client, episodes } as unknown as typeof base.client,
+  });
+  return {
+    refuse,
+    hold() {
+      let release = () => {};
+      held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return () => release();
+    },
+  };
+}
+
+const dialogId = UI.editEpisodeFieldsModal;
+const dialog = () => screen.queryByRole(dialogId.role, { name: dialogId.name });
+const editButton = () =>
+  screen.getByRole(UI.editEpisodeFieldsButton.role, { name: UI.editEpisodeFieldsButton.name });
+const input = (modal: HTMLElement) =>
+  within(modal).getByRole(UI.attributeValueInput('Key Tickers').role, {
+    name: UI.attributeValueInput('Key Tickers').name,
+  });
+const save = (user: User, modal: HTMLElement) =>
+  user.click(within(modal).getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }));
+async function type(user: User, opener: { role: string; name: string }, text: string) {
+  await user.click(await screen.findByRole(opener.role, { name: opener.name }));
+  const modal = await screen.findByRole(dialogId.role, { name: dialogId.name });
+  await user.clear(input(modal));
+  await user.type(input(modal), text);
+  return modal;
+}
+const expectClosed = () => waitFor(() => expect(dialog()).not.toBeInTheDocument());
+const expectFocusOnEdit = () => waitFor(() => expect(editButton()).toHaveFocus());
+
+describe('[DR8] Edit episode fields closes on success', () => {
+  it('[DR8] [DR7] a save blocks closing, then closes with no discard question, a page toast and focus on the opener', async () => {
+    const user = userEvent.setup();
+    const server = setup();
+    const modal = await type(user, UI.editEpisodeFieldsButton, 'NVDA');
+    const release = server.hold();
+    await save(user, modal);
+
+    await user.keyboard('{Escape}');
+    await user.click(within(modal).getByRole('button', { name: 'Close edit fields' }));
+    expect(dialog()).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: UI.discardChangesButton.name }),
+    ).not.toBeInTheDocument();
+
+    release();
+    await expectClosed();
+    expect(screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name })).toHaveTextContent(
+      'Episode fields saved',
+    );
+    await expectFocusOnEdit();
+  });
+
+  it('[DR8] an Add value link gone after the save hands focus to Edit fields', async () => {
+    const user = userEvent.setup();
+    setup({});
+    const link = UI.addFieldValueButton('Key Tickers');
+    const modal = await type(user, link, 'NVDA');
+    await save(user, modal);
+    await expectClosed();
+    await waitFor(() =>
+      expect(screen.queryByRole(link.role, { name: link.name })).not.toBeInTheDocument(),
+    );
+    await expectFocusOnEdit();
+  });
+
+  it.each([
+    ['failure', new Error('Store refused')],
+    ['conflict', apiRefusal('CONFLICT', 'Field changed elsewhere')],
+  ])('[DR8] a %s keeps the editor open with the draft', async (_case, error) => {
+    const user = userEvent.setup();
+    const server = setup();
+    const modal = await type(user, UI.editEpisodeFieldsButton, 'TSLA');
+    server.refuse.next = error;
+    await save(user, modal);
+    await waitFor(() => expect(document.body).toHaveTextContent(error.message));
+    expect(input(modal)).toHaveValue('TSLA');
+    expect(dialog()).toBeInTheDocument();
+  });
+});
 });

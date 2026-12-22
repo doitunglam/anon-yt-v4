@@ -1192,11 +1192,14 @@ export const EditEpisodeFieldsModalStory = meta.story({
     await userEvent.click(
       within(modal).getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
     );
-    await expect(await within(modal).findByText('Episode fields saved')).toBeInTheDocument();
-    await expect(within(modal).getByText('No changes')).toBeInTheDocument();
-    await expect(
-      within(modal).getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
-    ).toBeDisabled();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.editEpisodeFieldsModal.role, {
+          name: UI.editEpisodeFieldsModal.name,
+        }),
+      ).toBeNull(),
+    );
+    await expect(await screen.findByText('Episode fields saved')).toBeInTheDocument();
   },
 });
 

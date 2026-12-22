@@ -37,6 +37,13 @@ const taglineInput = (modal: HTMLElement) => {
   const id = UI.attributeValueInput('Tagline');
   return within(modal).getByRole(id.role, { name: id.name }) as HTMLTextAreaElement;
 };
+/** A confirmed save closes the editor (`DR8`). */
+const waitForEditorClosed = () =>
+  waitFor(() =>
+    expect(
+      screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+    ).not.toBeInTheDocument(),
+  );
 const saveChanges = (modal: HTMLElement) =>
   within(modal).getByRole(UI.saveChannelChangesButton.role, {
     name: UI.saveChannelChangesButton.name,
@@ -199,7 +206,7 @@ describe('REQ-channel-018 pending owner actions', () => {
     expect(input).toHaveAttribute('readonly');
 
     hold.release();
-    await waitFor(() => expect(input).not.toHaveAttribute('readonly'));
+    await waitForEditorClosed();
     expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
   });
 
@@ -334,8 +341,10 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     expect(server.current('ch_1')?.name).toBe('Renamed Elsewhere');
     expect(server.values('ch_1')).toEqual({ tagline: 'New tagline', 'sign-off': 'Their sign-off' });
 
-    await waitFor(() => expect(saveChanges(modal)).toBeDisabled());
-    await user.click(saveChanges(modal));
+    await waitForEditorClosed();
+    const reopened = await openEditModal(user);
+    expect(saveChanges(reopened)).toBeDisabled();
+    await user.click(saveChanges(reopened));
     await new Promise((r) => setTimeout(r, 0));
     expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
     expect(server.spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
@@ -375,11 +384,13 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     await waitFor(() => expect(server.current('ch_1')?.description).toBe('Draft to keep.'));
 
     // Clean again: a later change elsewhere is followed.
+    await waitForEditorClosed();
     server.changeElsewhere('ch_1', (ch) => {
       ch.description = 'Later change.';
     });
     await refetch();
-    await waitFor(() => expect(input.value).toBe('Later change.'));
+    const reopened = await openEditModal(user);
+    await waitFor(() => expect(descriptionInput(reopened).value).toBe('Later change.'));
   });
 
   it('[REQ-channel-019.S7] partial failure shows what was saved and keeps what was not', async () => {
@@ -485,17 +496,18 @@ describe('REQ-channel-019 a save never puts a click-time copy over newer data', 
 
     hold.release();
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Channel saved'));
-    await waitFor(() => expect(saveChanges(modal)).toBeDisabled());
+    await waitForEditorClosed();
+    const reopened = await openEditModal(user);
 
-    expect(taglineInput(modal).value).toBe('New tagline');
+    expect(taglineInput(reopened).value).toBe('New tagline');
     expect(server.values('ch_1').tagline).toBe('New tagline');
     // M10 / N6: the click-time copy ("Anon Analyst") never comes back.
-    expect(nameInput(modal).value).toBe('Renamed Elsewhere');
-    expect(nameInput(modal).value).toBe('Renamed Elsewhere');
-    expect(descriptionInput(modal).value).toBe('Changed elsewhere.');
+    expect(nameInput(reopened).value).toBe('Renamed Elsewhere');
+    expect(nameInput(reopened).value).toBe('Renamed Elsewhere');
+    expect(descriptionInput(reopened).value).toBe('Changed elsewhere.');
     expect(screen.queryByText('Anon Analyst')).not.toBeInTheDocument();
     // The saved input is clean: saving again sends nothing.
-    await user.click(saveChanges(modal));
+    await user.click(saveChanges(reopened));
     expect(server.spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
   });
@@ -519,13 +531,14 @@ describe('REQ-channel-019 after a confirmed write the page shows the server stat
     await user.type(tagline, 'New tagline');
     await user.click(saveChanges(modal));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Channel saved'));
-    await waitFor(() => expect(saveChanges(modal)).toBeDisabled());
+    await waitForEditorClosed();
+    const saved = await openEditModal(user);
 
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
-    expect(taglineInput(modal).value).toBe('New tagline');
+    expect(taglineInput(saved).value).toBe('New tagline');
     // M11 / N7: the confirmed write is followed by the server state, not the stale copy.
-    await waitFor(() => expect(nameInput(modal).value).toBe('Renamed Elsewhere'));
-    expect(nameInput(modal).value).toBe('Renamed Elsewhere');
+    await waitFor(() => expect(nameInput(saved).value).toBe('Renamed Elsewhere'));
+    expect(nameInput(saved).value).toBe('Renamed Elsewhere');
     expect(screen.queryByText('Anon Analyst')).not.toBeInTheDocument();
 
     await user.keyboard('{Escape}');
@@ -873,12 +886,7 @@ describe('ChannelDetailPage editor state persistence', () => {
     await user.type(descInput, '  Trimmed after save.  ');
     await user.click(saveChanges(modal1));
 
-    await waitFor(() => {
-      expect(descriptionInput(modal1).value).toBe('Trimmed after save.');
-    });
-    await user.click(
-      within(modal1).getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }),
-    );
+    await waitForEditorClosed();
     await waitFor(() => {
       expect(screen.getByText('Trimmed after save.')).toBeInTheDocument();
     });
@@ -920,8 +928,10 @@ describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
     expect(server.values('ch_1').tagline).toBe('New tagline');
 
     // M12: the saved input shows what the write returned and is clean: Save changes is disabled and sends nothing.
-    await waitFor(() => expect(saveChanges(modal)).toBeDisabled());
-    expect(taglineInput(modal).value).toBe('New tagline');
+    await waitForEditorClosed();
+    const reopened = await openEditModal(user);
+    expect(saveChanges(reopened)).toBeDisabled();
+    expect(taglineInput(reopened).value).toBe('New tagline');
     expect(server.spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
   });
