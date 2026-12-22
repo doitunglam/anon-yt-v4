@@ -267,23 +267,25 @@ export function NewChannelModal({
             </EditorModalFooter>
           ) : (
             <EditorModalFooter key="submit" justify="flex-end" pt="xs">
-              <Button
-                variant="default"
-                mih={{ base: 44, sm: 'auto' }}
-                disabled={submitting}
-                onClick={requestClose}
-              >
-                {UI.cancelModalButton.name}
-              </Button>
-              <Button
-                type="submit"
-                variant="filled"
-                mih={{ base: 44, sm: 'auto' }}
-                disabled={!String(name ?? '').trim() || submitting}
-                loading={submitting}
-              >
-                {submitting ? 'Creating…' : UI.createChannelButton.name}
-              </Button>
+              <Group gap="sm" wrap="wrap">
+                <Button
+                  variant="default"
+                  mih={{ base: 44, sm: 'auto' }}
+                  disabled={submitting}
+                  onClick={requestClose}
+                >
+                  {UI.cancelModalButton.name}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="filled"
+                  mih={{ base: 44, sm: 'auto' }}
+                  disabled={!String(name ?? '').trim() || submitting}
+                  loading={submitting}
+                >
+                  {submitting ? 'Creating…' : UI.createChannelButton.name}
+                </Button>
+              </Group>
             </EditorModalFooter>
           )}
         </Stack>

@@ -78,4 +78,16 @@ describe('NewChannelModal', () => {
     await press('Shell close');
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it('[DR4] groups Cancel and Create channel inside one action group instead of splitting across the footer', () => {
+    renderWithProviders(subject(true));
+    const dialog = editor('New channel');
+    const cancel = dialog.getByRole('button', { name: UI.cancelModalButton.name });
+    const create = dialog.getByRole('button', { name: UI.createChannelButton.name });
+    const actionParent = cancel.parentElement;
+
+    expect(actionParent).not.toBeNull();
+    expect(create.parentElement).toBe(actionParent);
+    expect(actionParent?.className).not.toMatch(/footer/);
+  });
 });

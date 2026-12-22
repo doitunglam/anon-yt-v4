@@ -50,7 +50,7 @@ Today `EpisodeDetailPage.tsx` renders an inline `<form>` (`Rework <Step>` + text
 
 Stage 1 defines `episode`-level custom fields (`channels.get`), Stage 2 `phase2-decisions.md` #6 deferred episode-level values to Stage 4, and `channels.getFieldValues` / `channels.setFieldValues` already support `level: 'episode'` (`P2-R10`).
 
-- **Option A (Recommended):** Show active `episode`-level custom fields read-only in `EpisodeDetailPage`'s `EntityHeader` (`Not set · Add value` + `(i)` description trigger) and edit them in an `Edit fields` `EditorModal` via existing `channels.getFieldValues` / `channels.setFieldValues` (`RULE-dialog-save` multi-section entity editor class: stay open clean with `No changes` and `ToastSlot` toast `Episode fields saved`). (Optionally embed `fieldDefinitions` + `fieldValues` on `EpisodeDetailSchema` like `SeriesDetailSchema` to remove the follow-up query waterfall.)
+- **Option A (Recommended):** Show active `episode`-level custom fields read-only in `EpisodeDetailPage`'s `EntityHeader` (`Not set · Add value` + `(i)` description trigger) and edit them in an `Edit fields` `EditorModal` via existing `channels.getFieldValues` / `channels.setFieldValues` (`RULE-dialog-save` / DR8: closes on success with page toast `Episode fields saved` and returns focus). (Optionally embed `fieldDefinitions` + `fieldValues` on `EpisodeDetailSchema` like `SeriesDetailSchema` to remove the follow-up query waterfall.)
 - **Option B:** Defer episode-level custom field values past Stage 4 and omit them from `EpisodeDetailPage`.
 
 **Reason:** Option A completes the owner's Stage 2 commitment (`phase2-decisions.md` #6) using API procedures that already exist in `packages/contract`.

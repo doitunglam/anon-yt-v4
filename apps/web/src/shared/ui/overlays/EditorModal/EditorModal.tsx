@@ -90,6 +90,7 @@ export function EditorModalFooter({ className, ...props }: GroupProps): ReactNod
       align="center"
       wrap="wrap"
       gap="sm"
+      data-editor-footer=""
       {...props}
       className={className ? `${classes.footer} ${className}` : classes.footer}
     />

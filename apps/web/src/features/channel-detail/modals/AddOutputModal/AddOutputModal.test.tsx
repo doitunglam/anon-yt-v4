@@ -142,4 +142,16 @@ describe('AddOutputModal', () => {
       editor('Edit Script').getByRole('button', { name: UI.discardChangesButton.name }),
     ).toBeInTheDocument();
   });
+
+  it('[DR4] groups Cancel and Save new output inside one action group instead of splitting across the footer', () => {
+    renderWithProviders(added(true));
+    const dialog = editor('Add output');
+    const cancel = dialog.getByRole('button', { name: UI.cancelModalButton.name });
+    const save = dialog.getByRole('button', { name: UI.saveNewOutputButton.name });
+    const actionParent = cancel.parentElement;
+
+    expect(actionParent).not.toBeNull();
+    expect(save.parentElement).toBe(actionParent);
+    expect(actionParent?.className).not.toMatch(/footer/);
+  });
 });

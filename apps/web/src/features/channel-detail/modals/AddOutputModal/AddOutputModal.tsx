@@ -219,18 +219,24 @@ export function AddOutputModal({
             </EditorModalFooter>
           ) : (
             <EditorModalFooter key="submit" justify="flex-end">
-              <Button
-                type="button"
-                variant="default"
-                disabled={writePending}
-                onClick={requestClose}
-                {...TOUCH}
-              >
-                {UI.cancelModalButton.name}
-              </Button>
-              <Button type="submit" disabled={writePending || name.trim().length === 0} {...TOUCH}>
-                {UI.saveNewOutputButton.name}
-              </Button>
+              <Group gap="sm" wrap="wrap">
+                <Button
+                  type="button"
+                  variant="default"
+                  disabled={writePending}
+                  onClick={requestClose}
+                  {...TOUCH}
+                >
+                  {UI.cancelModalButton.name}
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={writePending || name.trim().length === 0}
+                  {...TOUCH}
+                >
+                  {UI.saveNewOutputButton.name}
+                </Button>
+              </Group>
             </EditorModalFooter>
           )}
         </Stack>
