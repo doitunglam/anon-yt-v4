@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Button, Group, NumberInput, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
@@ -95,25 +95,25 @@ export function NewSeriesModal({
 
   const submitting = form.submitting;
 
+  // Reset on the next opening, never while the drawer is still leaving with this content.
+  useEffect(() => {
+    if (!opened) return;
+    if (form.isDirty()) form.reset();
+    setRefusal(null);
+    discard.close();
+  }, [opened]);
+
   function requestClose(): void {
     if (submitting) return;
     if (form.isDirty()) {
       discard.open();
       return;
     }
-    discard.close();
     onClose();
   }
 
   function keepEditing(): void {
     discard.close();
-  }
-
-  function discardAndClose(): void {
-    form.reset();
-    setRefusal(null);
-    discard.close();
-    onClose();
   }
 
   async function handleSubmit(values: NewSeriesValues): Promise<void> {
@@ -125,8 +125,6 @@ export function NewSeriesModal({
         topic: values.topic.trim(),
         episodeCount: clampEpisodeCount(values.episodeCount),
       });
-      form.reset();
-      discard.close();
       onClose();
       await onCreated(created);
     } catch (error) {
@@ -200,7 +198,7 @@ export function NewSeriesModal({
                   variant="filled"
                   color="red"
                   mih={{ base: 44, sm: 'auto' }}
-                  onClick={discardAndClose}
+                  onClick={onClose}
                 >
                   {UI.discardChangesButton.name}
                 </Button>

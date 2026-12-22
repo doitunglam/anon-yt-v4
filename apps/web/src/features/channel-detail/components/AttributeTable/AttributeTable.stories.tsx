@@ -5,11 +5,12 @@ import { TID, UI } from '../../../../shared/ui';
 import { createFakeChannelServer } from '../../../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../../../test/mock-api';
 import { ChannelDetailPage } from '../../page/ChannelDetailPage';
+import { findOpenDrawer } from '../../../../test/story-drawer';
 
 /**
  * UI & Visual layers (docs/testing-guide.md §6) for REQ-channel-034.S1..S3 and REQ-channel-031.S3:
  * shared `AttributeTable` inside `Edit channel` (channel fields) and `Series and episode fields`
- * (`Edit fields`) modals on `ChannelDetailPage`, using only predefined identities from `test-ids.ts`.
+ * (`Edit fields`) drawers on `ChannelDetailPage`, using only predefined identities from `test-ids.ts`.
  */
 
 function field(
@@ -33,7 +34,7 @@ const meta = preview.meta({
 
 export const ChannelFieldsAttributeTable = meta.story({
   name: '[REQ-channel-034.S1] [REQ-channel-031.S3] Channel fields attribute table in Edit channel modal',
-  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  // A drawer is open at the end: the visual layer captures the viewport, not the page.
   tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
@@ -76,9 +77,7 @@ export const ChannelFieldsAttributeTable = meta.story({
       name: UI.editChannelButton.name,
     });
     await userEvent.click(editBtn);
-    const modal = await screen.findByRole(UI.editChannelModal.role, {
-      name: UI.editChannelModal.name,
-    });
+    const modal = await findOpenDrawer(UI.editChannelModal);
     const scoped = within(modal);
 
     await step(
@@ -135,7 +134,7 @@ export const ChannelFieldsAttributeTable = meta.story({
     );
 
     await step(
-      'filling new row and saving settles Channel saved toast in dialog band',
+      'filling new row and saving closes the dialog with Channel saved on the page',
       async () => {
         const appendedRow = scoped.getAllByTestId(TID.attributeRow)[3]!;
         const appendedName = within(appendedRow).getByRole(UI.attributeNameInput.role, {
@@ -161,7 +160,11 @@ export const ChannelFieldsAttributeTable = meta.story({
             screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name }),
           ).toHaveTextContent('Channel saved'),
         );
-        await waitFor(() => expect(scoped.getByText('No changes')).toBeInTheDocument());
+        await waitFor(() =>
+          expect(
+            screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+          ).toBeNull(),
+        );
         if (document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
@@ -203,9 +206,7 @@ export const AttributeRowMenuAndUndo = meta.story({
     await userEvent.click(
       await screen.findByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
     );
-    const modal = await screen.findByRole(UI.editChannelModal.role, {
-      name: UI.editChannelModal.name,
-    });
+    const modal = await findOpenDrawer(UI.editChannelModal);
     const scoped = within(modal);
 
     await step('Focus reveals the kind and key, with inline row actions', async () => {
@@ -246,7 +247,7 @@ export const AttributeRowMenuAndUndo = meta.story({
 
 export const SeriesEpisodeFieldsModal = meta.story({
   name: '[REQ-channel-034.S3] Series and episode fields card and attribute-table modal',
-  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  // A drawer is open at the end: the visual layer captures the viewport, not the page.
   tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
@@ -290,9 +291,7 @@ export const SeriesEpisodeFieldsModal = meta.story({
         name: UI.editSeriesEpisodeFieldsButton.name,
       }),
     );
-    const modal = await screen.findByRole(UI.editSeriesEpisodeFieldsModal.role, {
-      name: UI.editSeriesEpisodeFieldsModal.name,
-    });
+    const modal = await findOpenDrawer(UI.editSeriesEpisodeFieldsModal);
     const scoped = within(modal);
 
     await step(
@@ -352,9 +351,7 @@ export const AttributeEditMode = meta.story({
     await userEvent.click(
       await screen.findByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
     );
-    const modal = await screen.findByRole(UI.editChannelModal.role, {
-      name: UI.editChannelModal.name,
-    });
+    const modal = await findOpenDrawer(UI.editChannelModal);
     const row = within(modal).getByTestId(TID.attributeRow);
     await userEvent.click(
       within(row).getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }),
@@ -373,9 +370,7 @@ export const AttributeOverflow = meta.story({
     await userEvent.click(
       await screen.findByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
     );
-    const modal = await screen.findByRole(UI.editChannelModal.role, {
-      name: UI.editChannelModal.name,
-    });
+    const modal = await findOpenDrawer(UI.editChannelModal);
     const row = within(modal).getByTestId(TID.attributeRow);
     await expect(row).toHaveAttribute('data-expanded', 'false');
     await expect(
@@ -406,9 +401,7 @@ export const ChecksEditor = meta.story({
   play: async () => {
     const edit = UI.editOutputBriefButton('Series plan');
     await userEvent.click(await screen.findByRole(edit.role, { name: edit.name }));
-    const modal = await screen.findByRole(UI.editOutputModal('Series plan').role, {
-      name: UI.editOutputModal('Series plan').name,
-    });
+    const modal = await findOpenDrawer(UI.editOutputModal('Series plan'));
     await expect(within(modal).getAllByTestId(TID.checkRow)).toHaveLength(2);
     await expect(
       within(modal).getByRole(UI.removeCheckButton(1).role, { name: UI.removeCheckButton(1).name }),

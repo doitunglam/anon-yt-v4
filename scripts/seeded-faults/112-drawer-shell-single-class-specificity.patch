@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/shared/ui/overlays/drawerShell.module.css b/apps/web/src/shared/ui/overlays/drawerShell.module.css
+--- a/apps/web/src/shared/ui/overlays/drawerShell.module.css
++++ b/apps/web/src/shared/ui/overlays/drawerShell.module.css
+@@ -6,7 +6,7 @@
+  * before `@mantine/core/styles.css` in production builds; `(0, 2, 0)` always beats Mantine's
+  * single-class `.m_*` rules regardless of CSS order.
+  */
+-.content.content {
++.content {
+   display: flex;
+   flex-direction: column;
+   max-width: 100%;

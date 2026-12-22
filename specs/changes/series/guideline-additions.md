@@ -4,7 +4,7 @@ Pending owner confirmation: the coordinator rule in [phase 2 decision 3](/home/l
 
 ## AGENTS.md one-line addition
 
-**[RULE-dialog-save]** A successful dialog action follows its job: creation and trigger dialogs close, toast on the page and navigate or focus the result; small single-purpose edits close and toast on the page; multi-section entity editors stay open clean with `No changes` and a toast in their `ToastSlot`.
+**[RULE-dialog-save]** Superseded by DR8 (2026-12-22): every editor drawer closes on success (including a successful write whose follow-up refresh fails), shows its concise toast on the page, and returns focus to its opener or existing result target; failure, conflict, and partial save keep the drawer open with the draft and specific reason.
 
 ## UI guide editors section addition
 

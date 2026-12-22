@@ -10,6 +10,7 @@ import {
   openChannelDetail,
   openEditChannelModal,
   stepRow,
+  drawerEntered,
 } from './support/app.js';
 import { formatContext, openContextPage } from './support/contexts.js';
 import { expectRowRhythm } from './support/oracles.js';
@@ -195,22 +196,19 @@ async function seedOneOutputPerStep(api: ChannelsApi): Promise<ChannelDetail> {
 }
 
 /**
- * Closes an editor modal, answering the in-place dirty-close confirm when it appears. A modal whose
- * draft is clean (the attribute rows were only focused) closes on `Escape` at once.
+ * Closes an editor drawer, answering the in-place dirty-close confirm when it appears, and waits
+ * until the drawer is gone. A drawer whose draft is clean (the attribute rows were only focused)
+ * closes on `Escape` at once and then only slides out.
  */
 async function closeEditor(page: Page, modal: Locator): Promise<void> {
   const discard = modal.getByRole(UI.discardChangesButton.role, {
     name: UI.discardChangesButton.name,
   });
-  const cancel = modal.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name });
   await page.keyboard.press('Escape');
-  if ((await modal.count()) === 0) return;
-  if ((await discard.count()) > 0) {
-    await discard.click();
-    await expect(modal).toHaveCount(0);
-    return;
-  }
-  if ((await cancel.count()) > 0) await cancel.click();
+  // A dirty drawer asks in its footer and stays; a clean one leaves.
+  await expect
+    .poll(async () => (await modal.count()) === 0 || (await discard.isVisible()))
+    .toBe(true);
   if ((await discard.count()) > 0) await discard.click();
   await expect(modal).toHaveCount(0);
 }
@@ -524,6 +522,7 @@ test('[UIC-H7] [REQ-channel-034.S5] attribute table rows and check rows keep one
       const dialog = UI.editOutputModal('Briefing');
       const editor = session.page.getByRole(dialog.role, { name: dialog.name });
       await expect(editor).toBeVisible();
+      await drawerEntered(editor);
       await editor.getByRole(UI.addCheckButton.role, { name: UI.addCheckButton.name }).click();
       await editor.getByRole(UI.addCheckButton.role, { name: UI.addCheckButton.name }).click();
       const checks = editor.getByTestId(TID.checkRow);

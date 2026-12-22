@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
-import { Group, Modal, useMantineTheme, type GroupProps, type MantineSize } from '@mantine/core';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Drawer, Group, useMantineTheme, type GroupProps, type MantineSize } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { XIcon } from '@phosphor-icons/react';
 import { IconAction } from '../../primitives/IconAction';
 import { ToastSlot } from '../../feedback/ToastSlot';
 import { TID } from '../../lib/test-ids';
+import { drawerMotion } from '../drawerMotion';
+import { drawerShell, leavingPanelProps } from '../drawerShell';
 import classes from './EditorModal.module.css';
 
 export interface EditorModalProps {
@@ -14,8 +16,6 @@ export interface EditorModalProps {
   title: string;
   /** The accessible name of the close control; its tooltip carries the same words. */
   closeLabel: string;
-  /** Full screen below `sm` (RULE-responsive, ui-checklist B6). */
-  fullScreen?: boolean;
   size?: MantineSize;
   /**
    * Return focus to the opening control on close (default). An editor whose action hands focus to
@@ -25,74 +25,68 @@ export interface EditorModalProps {
   children: ReactNode;
 }
 
-/**
- * The one editor-dialog frame of the app (docs/ui-guide.md §4 "Detail / editor overlay",
- * `RULE-edit-in-modal`, `RULE-layers`).
- *
- * Every editor `Modal` — `Edit channel`, `Add output`, `Custom fields` — is this same dialog: a
- * labelled header with one named close control, a toast host directly under the header,
- * and a body that holds the form. One frame means the dialog never drifts: the close control is
- * always the shared `IconAction` (so it names itself on hover, on focus and to assistive
- * technology), `Escape` and the dirty-draft confirmation stay on the same handler, and the modal is
- * full screen below `sm`.
- *
- * `ToastSlot` hosts the toasts raised while the dialog is open, so assistive technology hears them.
- * From `sm` up they show in the viewport's top-left corner like every toast (`RULE-toast-place`) and
- * a dialog that would lie under them moves just below; on a full-screen phone dialog they take a
- * band under the header (REQ-channel-015, ui-checklist C4).
- */
+/** Shared editor drawer with a labelled header, toast host and action footer. */
 export function EditorModal({
   opened,
   onClose,
   title,
   closeLabel,
-  fullScreen,
   size = 'xl',
   returnFocus = true,
   children,
 }: EditorModalProps): ReactNode {
+  const [entered, setEntered] = useState(opened);
+  useEffect(() => {
+    if (!opened) setEntered(false);
+  }, [opened]);
+  const content = useRef<HTMLDivElement>(null);
+  // Mantine ends the entrance on a timer, which can beat the CSS slide by a frame; the toast region
+  // moves in only once the panel has no transform left.
+  const settle = () => {
+    const slides = content.current?.getAnimations?.() ?? [];
+    void Promise.all(slides.map((slide) => slide.finished)).then(
+      () => setEntered(true),
+      // A close cancels the slide: the region stays on the page.
+      () => undefined,
+    );
+  };
   const theme = useMantineTheme();
   const mobile = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.01em))`);
   return (
-    <Modal.Root
+    <Drawer.Root
       opened={opened}
       onClose={onClose}
-      fullScreen={fullScreen ?? mobile}
-      size={size}
-      centered
+      position={mobile ? 'bottom' : 'right'}
+      size={mobile ? 'auto' : size}
       closeOnEscape
       returnFocus={returnFocus}
-      radius={(fullScreen ?? mobile) ? 0 : 'lg'}
-      // The overlay appears at once: a fade would leave a present-but-invisible dialog for its
-      // duration, and a keyboard user's `Escape` or `Tab` must meet the dialog the moment it opens.
-      transitionProps={{ duration: 0 }}
+      transitionProps={mobile ? drawerMotion.bottom : drawerMotion.right}
+      onEnterTransitionEnd={settle}
+      classNames={{ content: `${drawerShell.content} ${classes.content}` }}
     >
-      <Modal.Overlay />
-      <Modal.Content
-        radius={(fullScreen ?? mobile) ? 0 : 'lg'}
-        className={classes.content}
+      <Drawer.Overlay data-testid={TID.drawerOverlay} />
+      <Drawer.Content
+        ref={content}
         data-testid={TID.modalViewportRoot}
+        {...leavingPanelProps(opened)}
       >
-        <Modal.Header>
+        <Drawer.Header>
           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
-            <Modal.Title>{title}</Modal.Title>
+            <Drawer.Title>{title}</Drawer.Title>
             <IconAction label={closeLabel} variant="subtle" color="gray" onClick={onClose}>
               <XIcon size={18} />
             </IconAction>
           </Group>
-        </Modal.Header>
-        <Modal.Body>
-          <ToastSlot />
-          {children}
-        </Modal.Body>
-      </Modal.Content>
-    </Modal.Root>
+        </Drawer.Header>
+        <ToastSlot enabled={opened && entered} />
+        <Drawer.Body className={`${drawerShell.body} ${classes.body}`}>{children}</Drawer.Body>
+      </Drawer.Content>
+    </Drawer.Root>
   );
 }
 
 /**
- * The editor modal's action row: dirty count and Cancel / Save. Below `sm` (full-screen modal) it
- * sticks to the bottom of the screen while the form scrolls, with the safe-area inset under it.
+ * The editor drawer's action row stays visible while its form scrolls.
  */
 export function EditorModalFooter({ className, ...props }: GroupProps): ReactNode {
   return (
@@ -101,6 +95,7 @@ export function EditorModalFooter({ className, ...props }: GroupProps): ReactNod
       align="center"
       wrap="wrap"
       gap="sm"
+      data-editor-footer=""
       {...props}
       className={className ? `${classes.footer} ${className}` : classes.footer}
     />

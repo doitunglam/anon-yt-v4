@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
+import { drawerEntered } from './support/app.js';
 import {
   VIEWPORTS,
   formatContext,
@@ -396,7 +397,7 @@ test.describe('Video UI quality oracles', () => {
     }
   });
 
-  test('[REQ-video-ui-008.S4] [REQ-video-ui-010.S4] [UIC-A6] [UIC-B2] [UIC-G5] Video modals render full-screen on mobile with sticky footer and zero inner scrollbars across viewports', async ({
+  test('[REQ-video-ui-008.S4] [REQ-video-ui-010.S4] [UIC-A6] [UIC-B2] [UIC-G5] Video drawers render as bottom sheets on mobile with pinned footer and body-only scroll across viewports', async ({
     browser,
     request,
   }) => {
@@ -427,11 +428,14 @@ test.describe('Video UI quality oracles', () => {
         await reworkButton.click();
         const reworkModal = byUi(opened.page, UI.reworkStepModal);
         await expect(reworkModal).toBeVisible();
+        await drawerEntered(reworkModal);
         if (mobile) {
-          await expect(opened.page.getByTestId(TID.modalViewportRoot)).toHaveAttribute(
-            'data-full-screen',
-            'true',
-          );
+          const bounds = await reworkModal.boundingBox();
+          expect(bounds).not.toBeNull();
+          expect(bounds!.x).toBeCloseTo(0, 0);
+          expect(bounds!.width).toBeCloseTo(viewport.width, 0);
+          expect(bounds!.y).toBeGreaterThan(0);
+          expect(bounds!.y + bounds!.height).toBeCloseTo(viewport.height, 0);
         }
         await expectModalFooterVisible(opened.page, `${label} :: Rework step`);
         await expectNoInnerScrollbars(opened.page, `${label} :: Rework step`);
@@ -444,11 +448,14 @@ test.describe('Video UI quality oracles', () => {
         await byUi(opened.page, UI.editEpisodeFieldsButton).click();
         const fieldsModal = byUi(opened.page, UI.editEpisodeFieldsModal);
         await expect(fieldsModal).toBeVisible();
+        await drawerEntered(fieldsModal);
         if (mobile) {
-          await expect(opened.page.getByTestId(TID.modalViewportRoot)).toHaveAttribute(
-            'data-full-screen',
-            'true',
-          );
+          const bounds = await fieldsModal.boundingBox();
+          expect(bounds).not.toBeNull();
+          expect(bounds!.x).toBeCloseTo(0, 0);
+          expect(bounds!.width).toBeCloseTo(viewport.width, 0);
+          expect(bounds!.y).toBeGreaterThan(0);
+          expect(bounds!.y + bounds!.height).toBeCloseTo(viewport.height, 0);
         }
         await expectModalFooterVisible(opened.page, `${label} :: Edit fields`);
         await expectNoInnerScrollbars(opened.page, `${label} :: Edit fields`);

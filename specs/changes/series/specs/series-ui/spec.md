@@ -464,9 +464,9 @@ Layers: ut, web-e2e, ui, visual
 
 ### REQ-series-ui-004: Edit series and field ownership
 
-- **Description**: Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. On any new server state — a live refresh or a failed save's re-read — a basic or field draft the owner changed stays exactly as typed, while an untouched one follows the server. Episode-level values wait for Stage 4.
+- **Description**: Edit series is a multi-section EditorModal, bottom sheet below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Successful save closes the drawer and shows `Series saved` on the page; dirty close confirms, failures preserve unsaved work and reconcile partial saves. On any new server state — a live refresh or a failed save's re-read — a basic or field draft the owner changed stays exactly as typed, while an untouched one follows the server. Episode-level values wait for Stage 4.
 - **MUST**:
-  - M1. Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. On any new server state — a live refresh or a failed save's re-read — a basic or field draft the owner changed stays exactly as typed, while an untouched one follows the server. Episode-level values wait for Stage 4.
+  - M1. Edit series is a multi-section EditorModal, bottom sheet below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Successful save closes the drawer and shows `Series saved` on the page; dirty close confirms, failures preserve unsaved work and reconcile partial saves. On any new server state — a live refresh or a failed save's re-read — a basic or field draft the owner changed stays exactly as typed, while an untouched one follows the server. Episode-level values wait for Stage 4.
   - M2. An agent write that targets an owner-filled field is rejected whole, including clears, and saves nothing; the owner's own write to that field stays allowed (`Proves` owner-only at the API, proved by the `REQ-series-002.S3` domain tests).
   - M3. Save changes remains focusable and focused throughout a pending EditorModal save.
 
@@ -480,7 +480,7 @@ Layers: ut, web-e2e, ui, visual
 
 - **Given** a series has editable basics and active series fields
 - **When** the owner edits both and saves successfully
-- **Then** the server values are updated, the editor stays open in `No changes`, and `Series saved` appears in its ToastSlot
+- **Then** the server values are updated, the drawer closes, focus returns to its opener, and `Series saved` appears on the page
 - **And** a title the owner saved with surrounding spaces settles into `No changes` against the server's trimmed value
 - **And** a live re-read of the series while the editor is open leaves every basic the owner changed exactly as typed, while the ones left untouched follow the server
 
@@ -501,8 +501,8 @@ Layers: ut, web-e2e, ui, visual
 
 - **Given** Edit series contains long field names and values
 - **When** the owner edits at 320 pixels
-- **Then** the modal is full-screen, fields fit and no horizontal scrolling occurs
-- **And** a series with more fields than a phone shows at once scrolls its own full-screen layer under the sticky footer, so the last field can be focused by keyboard and stays fully visible above that footer at 320 and 375, with the page behind fixed (P2-R9)
+- **Then** the drawer is a bottom sheet with a visible page gap, fields fit and no horizontal scrolling occurs
+- **And** a series with more fields than a phone shows at once scrolls its own body between the visible header and footer, so the last field can be focused by keyboard and stays fully visible above that footer at 320 and 375, with the page behind fixed (P2-R9)
 
 #### Scenario REQ-series-ui-004.S4: Owner can edit ai field
 
@@ -742,9 +742,9 @@ Layers: web-e2e, ui, visual
 
 ### REQ-series-ui-010: Actions, reorder, overlays and review controls
 
-- **Description**: If a row has actions, one or two are inline icons and three or more use a Menu (the grip is excluded). If a list can be reordered, it reorders only by grip drag or `Space`/arrows, never move buttons. If production pipeline steps are displayed, each step has exactly one right-aligned Pause for review Switch on its 32px title line, with the D13 accessible name, consequence Tooltip, CAS pending disable and rollback. Stage 2 Series shows none of these: its list rows have no actions, no list on the page can be reordered, and the page shows no production pipeline steps, so a stage that adds one adds its scenario. Respect responsive modal, touch target, focus and no-inner-scroll rules.
+- **Description**: If a row has actions, one or two are inline icons and three or more use a Menu (the grip is excluded). If a list can be reordered, it reorders only by grip drag or `Space`/arrows, never move buttons. If production pipeline steps are displayed, each step has exactly one right-aligned Pause for review Switch on its 32px title line, with the D13 accessible name, consequence Tooltip, CAS pending disable and rollback. Stage 2 Series shows none of these: its list rows have no actions, no list on the page can be reordered, and the page shows no production pipeline steps, so a stage that adds one adds its scenario. Respect responsive drawer, touch target, focus and body-only scroll rules.
 - **MUST**:
-  - M1. If a row has actions, one or two are inline icons and three or more use a Menu (the grip is excluded). If a list can be reordered, it reorders only by grip drag or `Space`/arrows, never move buttons. If production pipeline steps are displayed, each step has exactly one right-aligned Pause for review Switch on its 32px title line, with the D13 accessible name, consequence Tooltip, CAS pending disable and rollback. Respect responsive modal, touch target, focus and no-inner-scroll rules. Stage 2 Series shows none of these controls; a stage that adds one adds its scenario.
+  - M1. If a row has actions, one or two are inline icons and three or more use a Menu (the grip is excluded). If a list can be reordered, it reorders only by grip drag or `Space`/arrows, never move buttons. If production pipeline steps are displayed, each step has exactly one right-aligned Pause for review Switch on its 32px title line, with the D13 accessible name, consequence Tooltip, CAS pending disable and rollback. Respect responsive drawer, touch target, focus and body-only scroll rules. Stage 2 Series shows none of these controls; a stage that adds one adds its scenario.
 
 - **MUST NOT**:
   - N1. Do not offer move buttons, and never more than one review switch per pipeline step. Series shows no pipeline review switch, row actions menu or reorder grip.
@@ -756,7 +756,7 @@ Layers: ut, web-e2e, ui, visual
 
 - **Given** a stress Series view has long data and an open editor
 - **When** the owner uses it at 320 and 375 pixels and 200% zoom
-- **Then** there is no horizontal overflow, touch targets reach 44px, and the editor is full-screen below sm
+- **Then** there is no horizontal overflow, touch targets reach 44px, and the editor is bottom sheet below sm
 
 #### Scenario REQ-series-ui-010.S2: Loading errors and focus
 
@@ -783,4 +783,4 @@ Layers: ut, web-e2e, ui, visual
 
 - **Given** New series, Rework plan, a small single-purpose edit and Edit series are open in turn
 - **When** each successful action finishes
-- **Then** creation and trigger dialogs close with page toast and result focus or navigation, small edits close with page toast, and Edit series remains clean with its dialog ToastSlot
+- **Then** creation and trigger dialogs close with page toast and result focus or navigation, small edits close with page toast, and Edit series closes with a page toast and focus restored

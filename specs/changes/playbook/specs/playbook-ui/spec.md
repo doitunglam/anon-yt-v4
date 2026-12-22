@@ -1,5 +1,7 @@
 # Capability: Playbook UI (Studio desk)
 
+> 2026-12-22: DR1–DR10 supersede earlier modal placement, scrolling, toast placement and stay-open decisions.
+
 Core Stage 3 behaviour remains binding: [library](../playbook-library/spec.md), [scene need and move build](../scene-need-and-move-build/spec.md), [UI and preview](../playbook-ui-and-preview/spec.md) (`REQ-playbook-013`–`015`), [job execution](../playbook-job-execution/spec.md), and [concurrency](../playbook-concurrency/spec.md).
 
 Owner and coordinator UI decisions: [round 7](/home/lam/orca/briefs/anon-yt-v4-r7/decisions.md) (D1–D12), [round 8](/home/lam/orca/briefs/anon-yt-v4-r8/decisions.md) (D13–D18), [Phase 2 answers](/home/lam/orca/briefs/anon-yt-v4-r8/phase2-decisions.md), and [Phase 2 rulings](/home/lam/orca/briefs/anon-yt-v4-p2/decisions.md) (P2-R1–R10). D17/D18 supersede D13 gate placement and passive-submit behaviour; D15 defines the header channel switcher; D16 places desktop page toasts bottom-right. See [guideline additions](../../guideline-additions.md) for the Playbook dialog classifications and [open questions](../../ui-open-questions.md) for product decisions with recommendations.
@@ -96,7 +98,7 @@ Layers: ut, web-e2e
 - **Example map**:
   - **Rules**: M1–M6, N1–N4 below.
   - **Examples**:
-    - Clicking `Test scene need` opens `EditorModal` (`Test scene need`, `fullScreen` below `sm`, `@mantine/form` `useForm`) with `Intent` (`TextInput`), `Feel` (`TextInput`, default `"impact"`), `Evidence` (`Select`, default `"magnitude"`), and `Material kinds` (`Checkbox.Group`, default `["figure"]`), plus primary submit `Find or create move`.
+    - Clicking `Test scene need` opens `EditorModal` (`Test scene need`, bottom sheet below `sm`, `@mantine/form` `useForm`) with `Intent` (`TextInput`), `Feel` (`TextInput`, default `"impact"`), `Evidence` (`Select`, default `"magnitude"`), and `Material kinds` (`Checkbox.Group`, default `["figure"]`), plus primary submit `Find or create move`.
     - Pulled match (`outcome: "pulled"`): dialog closes, page toast reads `Move matched`, and a compact result region on `/playbook` shows the matched move (`name`, `v<n>`, `suggestedVariant` in `Code`) and an `Open move` link/button focused for keyboard continuity.
     - Created move (`outcome: "created"`): dialog closes, page toast reads `Move created`, and the app navigates to `/playbook/$moveId` (the newly created move building its `v1`).
     - Validation: blank `Intent`, blank `Feel`, or zero `Material kinds` checked shows inline field errors and sends no request.
@@ -105,7 +107,7 @@ Layers: ut, web-e2e
   - **Questions**: See `ui-open-questions.md` Q2 (post-submit behaviour for `pulled` vs `created`).
 - **Description**: `Test scene need` moves out of the page flow into an `EditorModal` overlay (`RULE-one-view`, `RULE-dialog-save` trigger/creation class). It preserves all `playbook.resolveSceneNeed` inputs and outcomes (`REQ-playbook-013` M3, `REQ-playbook-005`, `REQ-playbook-006`) with `@mantine/form` validation, pending double-submit guard, dirty-close confirmation, and `ToastSlot` error preservation.
 - **MUST**:
-  - M1. `Test scene need` opens in an `EditorModal` (`fullScreen` below `sm`, `@mantine/form` `useForm`) containing `Intent`, `Feel`, `Evidence` (`Select`), `Material kinds` (`Checkbox.Group`), and `Find or create move`.
+  - M1. `Test scene need` opens in an `EditorModal` (bottom sheet below `sm`, `@mantine/form` `useForm`) containing `Intent`, `Feel`, `Evidence` (`Select`), `Material kinds` (`Checkbox.Group`), and `Find or create move`.
   - M2. Client validation rejects blank `Intent`, blank `Feel`, or empty `Material kinds` with inline field errors before calling the API.
   - M3. While `playbook.resolveSceneNeed` is pending, inputs are read-only, `Find or create move` is disabled, an immediate pending toast is shown, and repeated activations send at most one request.
   - M4. When `resolveSceneNeed` returns `outcome: "pulled"`, the modal closes, the page shows concise toast `Move matched`, and `/playbook` displays and focuses a compact match banner naming `matchedMove.name`, `v<n>`, `suggestedVariant` in `Code`, and an `Open move` action.
@@ -478,20 +480,20 @@ Layers: ut, web-e2e, ui, visual
 - **Example map**:
   - **Rules**: M1–M6, N1–N4 below.
   - **Examples**:
-    - Every Playbook dialog (`Test scene need`, `Revise move`, `Add move use`) uses `EditorModal` (`fullScreen` below `sm`, `ToastSlot`, `EditorModalFooter`, `@mantine/form` `useForm`).
+    - Every Playbook dialog (`Test scene need`, `Revise move`, `Add move use`) uses `EditorModal` (bottom sheet below `sm`, `ToastSlot`, `EditorModalFooter`, `@mantine/form` `useForm`).
     - `Revise move` (`Trigger / Creation` class): opened from header `Revise move` button (or checklist-exhausted `ActivityZone`), disabled when any version of the move is `building` (`REQ-playbook-003` M4). Blank notes fail client validation. On success: closes, page toast `Revision started`, switches `Version` to newly created `v(n+1)` and focuses `Build activity`. On failure: stays open with `notes` preserved, shows specific error in `ToastSlot`, and re-reads `playbook.getMove`.
     - `Add move use` (`Creation` class): opened from `Move uses` card `Add move use` button. Fields: `Cut ref` (`TextInput`, required, max 120), `Variant` (`Select` from `selectedVersion.variants`, default first). On success: closes, page toast `Move use created`, refreshes `listMoveUses`, and focuses the newly added use row. On failure: stays open with draft preserved, shows specific error in `ToastSlot`, and re-reads `playbook.getMove`.
     - Dirty close on any of the three modals confirms in place (`Discard changes` / `Keep editing`); `Keep editing` preserves the draft, `Discard changes` closes and returns focus to the trigger.
     - Page toasts dock in the viewport's top-left corner under the header on desktop (`sm+`) and as a band under the header on mobile (`<sm`) (`RULE-toast-place`), clear of the header and focused controls (`D16`); modal errors stay inside `ToastSlot`.
   - **Questions**: See `ui-open-questions.md` Q5 (whether `Add move use` exposes custom per-slot fill inputs or keeps sample-backed defaults in Stage 3).
-- **Description**: All three Playbook dialogs (`Test scene need`, `Revise move`, `Add move use`) follow `EditorModal` + `RULE-dialog-save` (trigger/creation class: close on success, concise page toast, focus/navigate to result; stay open with `ToastSlot` error on failure) and `D16` toast placement.
+- **Description**: All three Playbook dialogs (`Test scene need`, `Revise move`, `Add move use`) follow `EditorModal` + `RULE-dialog-save` (trigger/creation class: close on success, concise page toast, focus/navigate to result; stay open with `ToastSlot` error on failure) and `RULE-toast-place` toast placement.
 - **MUST**:
-  - M1. `Revise move` opens in `EditorModal` (`fullScreen` below `sm`), requires non-blank `Revision notes` (max 2000 chars), disables submission while pending or while any version is `building`, and on success closes, shows page toast `Revision started`, selects the new `v(n+1)`, and focuses `Build activity`.
-  - M2. `Add move use` opens in `EditorModal` (`fullScreen` below `sm`), requires non-blank `Cut ref` (max 120 chars) and valid `Variant` (`Select`), and on success closes, shows page toast `Move use created`, refreshes `Move uses`, and focuses the newly created row.
+  - M1. `Revise move` opens in `EditorModal` (bottom sheet below `sm`), requires non-blank `Revision notes` (max 2000 chars), disables submission while pending or while any version is `building`, and on success closes, shows page toast `Revision started`, selects the new `v(n+1)`, and focuses `Build activity`.
+  - M2. `Add move use` opens in `EditorModal` (bottom sheet below `sm`), requires non-blank `Cut ref` (max 120 chars) and valid `Variant` (`Select`), and on success closes, shows page toast `Move use created`, refreshes `Move uses`, and focuses the newly created row.
   - M3. Every Playbook modal guards dirty close with in-place `Discard changes` / `Keep editing` and restores focus to its trigger on close (`Escape` or `Close editor`).
   - M4. Failed modal submissions keep the modal open with all user input preserved and display a persistent specific error in `ToastSlot` (and on detail, re-read `playbook.getMove`).
-  - M5. Below `sm` (`320px`, `375px`), every Playbook `EditorModal` renders full-screen with its own scrolling root layer under a sticky `EditorModalFooter`, keeping the page behind fixed and every field reachable above the footer.
-  - M6. Page-level toasts dock bottom-right from `sm` up and along the bottom below `sm`, never obscuring the header, navbar, dialog controls, or focused page controls (`D16`).
+  - M5. Below `sm` (`320px`, `375px`), every Playbook `EditorModal` renders as a bottom sheet with its own scrolling body between visible header and `EditorModalFooter`, keeping the page behind fixed and every field reachable above the footer.
+  - M6. Toasts appear at the top-left under the app header, or in a band under the drawer header when the drawer reaches that corner or on phones; toast text and close button remain visible.
 - **MUST NOT**:
   - N1. Never render `Revise move` or `Add move use` inline on `/playbook/$moveId`.
   - N2. Never discard a dirty modal draft on `Escape` or backdrop click without in-place confirmation.
@@ -505,7 +507,7 @@ Layers: ut, web-e2e, ui, visual
 
 - **Given** move `"Number Lands"` has `v1` (`approved`) and no version is building
 - **When** the owner opens `Revise move`, enters `"Add a compact variant"`, and clicks `Start revision`
-- **Then** the modal closes, the bottom-right page toast reads `Revision started`, `Version` switches to `v2` (`proposed`, `building`), and `Build activity` receives focus
+- **Then** the modal closes, the top-left page toast reads `Revision started`, `Version` switches to `v2` (`proposed`, `building`), and `Build activity` receives focus
 - **And** while `v2` is building, `Revise move` is disabled
 
 #### Scenario REQ-playbook-ui-007.S2: Add move use modal creates a pinned use, closes, and focuses the new row
@@ -526,23 +528,23 @@ Layers: ut, web-e2e, ui, visual
 - **When** the owner presses `Escape`, chooses `Keep editing`, then submits and the server refuses with `CONFLICT`
 - **Then** the draft survives both dirty close cancel and server refusal, `ToastSlot` shows the persistent specific error, and `playbook.getMove` is re-read
 
-#### Scenario REQ-playbook-ui-007.S4: Playbook modals render full-screen on mobile with sticky footer
+#### Scenario REQ-playbook-ui-007.S4: Playbook drawers render bottom sheets on mobile with visible footer
 
 Proves: M5
 Layers: ut, web-e2e, ui, visual
 
 - **Given** `Test scene need`, `Revise move`, and `Add move use` are opened in turn at `320px` and `375px`
 - **When** the owner tabs through every field to the last input
-- **Then** each modal is full-screen (`data-full-screen`), the last field is fully visible above the sticky footer, the page behind stays fixed, and zero horizontal overflow occurs
+- **Then** each drawer is a bottom sheet with a visible page gap, the last field is fully visible above the sticky footer, the page behind stays fixed, and zero horizontal overflow occurs
 
-#### Scenario REQ-playbook-ui-007.S5: Page toasts dock bottom-right on desktop and bottom on mobile
+#### Scenario REQ-playbook-ui-007.S5: Page toasts remain visible on desktop and mobile
 
 Proves: M6, N4
 Layers: web-e2e, ui, visual
 
 - **Given** a Playbook action succeeds on `/playbook` and `/playbook/$moveId`
 - **When** the page toast appears at `1440px` and `375px`
-- **Then** at `1440px` it sits bottom-right clear of header/navbar/focused controls, and at `375px` it sits along the bottom
+- **Then** at `1440px` it sits top-left under the app header clear of the drawer, and at `375px` it sits in a band under the drawer header with its text and close button visible
 
 ---
 
@@ -663,17 +665,17 @@ Layers: web-e2e, ui
     - At `320px`, `375px`, and `200%` zoom: zero horizontal overflow, mobile `AppShell.Navbar` collapses behind `Burger` and closes on navigation, touch targets `≥44×44px` without overlap, `:focus-visible` ring visible and never obscured by the sticky header.
     - Loading (`Skeleton`), `NOT_FOUND` (`Move not found` + link to `/playbook`), and load error (`Alert color="red"` + server reason) are distinct and keyboard accessible.
     - Stage 3 Playbook has no row-level mutation menus, no reorderable lists, and no editable production pipeline steps (the build `Timeline` reports agent tasks, not configurable review gates). Therefore NO row action `Menu`, NO reorder grip / `Move up` / `Move down`, NO D17/D18 `Pause for review` `Switch`, and NO passive-submit debounced writes appear on Playbook pages. (Conditional rule: if a future stage adds editable order or pipeline gates to Playbook, it must use grip drag + `Space`/arrows only, one bottom-row `Pause for review` `Switch` per step, and 250 ms passive-submit CAS batching.)
-    - Zero inner scrollbars anywhere on `/playbook` or `/playbook/$moveId` (`expectNoInnerScrollbars`): only the document scrolling element and an open modal's full-viewport root layer may scroll.
+    - Zero inner scrollbars anywhere on `/playbook` or `/playbook/$moveId` (`expectNoInnerScrollbars`): the drawer body scrolls while the header and footer remain visible.
   - **Questions**: None.
 - **Description**: Enforces responsive accessibility, loading/missing/error focus handling, no-inner-scrollbar discipline, and explicit verification that Playbook renders no non-applicable row menus, reorder controls, pipeline review switches, or passive-submit writes.
 - **MUST**:
   - M1. At `320px`, `375px`, and `200%` zoom, both Playbook routes have zero horizontal overflow, `≥44×44px` touch targets, `Burger`-collapsed mobile nav that closes on route selection, and unobscured `:focus-visible` rings.
   - M2. Detail loading (`Skeleton`), `NOT_FOUND` (`Move not found` with link to `/playbook`), and load error (`Alert color="red"` with server reason) are distinct, preserve layout shape, and keep keyboard focus intact.
-  - M3. Only the document scrolling element and an open modal's full-viewport root layer may scroll; no card, list, table, or modal body introduces an inner scrollbar.
+  - M3. The drawer body may scroll; no card, list or table introduces an independent inner scrollbar.
   - M4. Stage 3 Playbook renders no row action `Menu`, no reorder grip or `Move up` / `Move down`, no D17/D18 `Pause for review` `Switch`, and no passive-submit debounced writes (observing live progress or switching preview controls sends zero API writes). If a later stage adds row actions (1–2 inline icons, 3+ `Menu`), editable order (grip drag + `Space`/arrows only), or editable pipeline steps (one D17/D18 bottom-row `Switch` + `RULE-passive-submit` 250 ms CAS batching), it adds its corresponding scenarios.
   - M5. Every route sets its `All-in-One Studio` `<title>` and stays free of console errors and 404s across a 10 s idle window.
 - **MUST NOT**:
-  - N1. Never render an inner scrollbar inside any card, list, or modal body.
+  - N1. Never render an independent inner scrollbar inside any card or list.
   - N2. Never obscure a focused control behind the sticky AppShell header (`WCAG 2.4.11`).
   - N3. Never render `Move up` / `Move down` buttons, a row overflow `Menu`, a pipeline review `Switch`, or send an unsolicited write when observing build progress or toggling preview controls.
   - N4. Never use `<div onClick>` or non-semantic clickables (`E5`).
@@ -712,7 +714,7 @@ Layers: web-e2e, ui
 
 - **Given** stress Playbook library, stress move detail (many slots, beats, checks, uses), and each open `EditorModal`
 - **When** `expectNoInnerScrollbars` and `expectModalFooterVisible` run at `375px` and `1440px`
-- **Then** zero inner scrollbars exist in cards, lists, or modal bodies, and desktop modal footers stay visible
+- **Then** zero independent inner scrollbars exist in cards or lists; the drawer body may scroll, and desktop modal footers stay visible
 
 ---
 

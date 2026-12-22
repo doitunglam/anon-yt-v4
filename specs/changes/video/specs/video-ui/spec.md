@@ -1,5 +1,7 @@
 # Capability: Video UI (Studio desk)
 
+> 2026-12-22: DR1–DR10 supersede earlier modal placement, scrolling, toast placement and stay-open decisions.
+
 Core Stage 4 behaviour remains binding: [video pipeline](../video-pipeline/spec.md), [script & narration](../script-and-narration/spec.md), [cuts & moves](../cuts-and-moves/spec.md), [assembly & preview](../assembly-and-preview/spec.md) (`REQ-video-016`–`018`), and [video concurrency](../video-concurrency/spec.md).
 
 Owner and coordinator UI decisions: round-8 decisions (`D13`–`D18`), Phase 2 answers & rulings (`P2-R1`–`R10`), Phase 3 rulings (`P3-R1`–`R13`), and Phase 4 rulings (`P4-R1`–`P4-R7`, all Option A decided). See [guideline additions](../../guideline-additions.md) for Video dialog classifications, preview readiness (`data-preview-painted`), and non-applicable rules.
@@ -440,25 +442,25 @@ Layers: web-e2e, ui, visual
 - **Example map**:
   - **Rules**: M1–M6, N1–N4 below.
   - **Examples**:
-    - Both Video modals (`Rework step`, `Edit fields`) use `EditorModal` (`fullScreen` below `sm`, sticky `EditorModalFooter`, `ToastSlot`, `@mantine/form` `useForm`).
-    - `Rework step` (`Trigger / creation` class): opened from `Rework {Step}` button on a started step; validates non-blank `Rework notes`. On success: closes, bottom-right page toast `Rework started`, refreshes `episodes.get` / `episodes.composition`, focuses `EpisodeActivityZone`. On error: stays open preserving `notes`, shows persistent error in `ToastSlot`, and re-reads `episodes.get`.
-    - `Edit fields` (`Multi-section entity editor` class): opened from `Edit fields` button or `Not set · Add value` (focusing that field row). Renders active `episode`-level custom fields (`text` / `lines`), `(i)` instruction, and `Filled by` icon-only `ActorChip` (`Agent`/`You`). `Save fields` disabled when clean (`No changes`). On success: stays open in clean `No changes` state with toast `Episode fields saved` in `ToastSlot`. On error: stays open preserving dirty rows, shows persistent error in `ToastSlot`. Untouched rows follow server refresh while edited rows keep typed text (`P2-R8`).
+    - Both Video modals (`Rework step`, `Edit fields`) use `EditorModal` (bottom sheet below `sm`, sticky `EditorModalFooter`, `ToastSlot`, `@mantine/form` `useForm`).
+    - `Rework step` (`Trigger / creation` class): opened from `Rework {Step}` button on a started step; validates non-blank `Rework notes`. On success: closes, top-left page toast `Rework started`, refreshes `episodes.get` / `episodes.composition`, focuses `EpisodeActivityZone`. On error: stays open preserving `notes`, shows persistent error in `ToastSlot`, and re-reads `episodes.get`.
+    - `Edit fields` (`Multi-section entity editor` class): opened from `Edit fields` button or `Not set · Add value` (focusing that field row). Renders active `episode`-level custom fields (`text` / `lines`), `(i)` instruction, and `Filled by` icon-only `ActorChip` (`Agent`/`You`). `Save fields` disabled when clean (`No changes`). On success: closes with page toast `Episode fields saved` and returns focus. On error: stays open preserving dirty rows, shows persistent error in `ToastSlot`. Untouched rows follow server refresh while edited rows keep typed text (`P2-R8`).
     - Dirty close on either modal confirms in place (`Discard changes` / `Keep editing`); `Escape` / close returns focus to the opener.
-    - Page toasts dock bottom-right on desktop (`sm+`) and along the bottom on `<sm`, clear of header/navbar/focused controls (`D16`).
+    - Page toasts appear at the top-left under the app header; when the drawer reaches the corner or on phones they occupy a band under the drawer header.
   - **Decisions**: `P4-R4` (`Rework step` modal) and `P4-R5` (`Edit fields` modal).
-- **Description**: Brings Video's `Rework step` and `Edit fields` dialogs onto `EditorModal`, `@mantine/form`, `RULE-dialog-save` outcome classes, `P2-R8` draft preservation, dirty-close protection, and `D16` bottom-right desktop toasts.
+- **Description**: Brings Video's `Rework step` and `Edit fields` dialogs onto `EditorModal`, `@mantine/form`, `RULE-dialog-save` outcome classes, `P2-R8` draft preservation, dirty-close protection, and `D16` top-left toasts.
 - **MUST**:
-  - M1. `Rework step` opens in `EditorModal` (`fullScreen` below `sm`), requires non-blank `Rework notes`, disables submission while pending or while `status` is `producing`/`waiting`, and on success closes, shows bottom-right toast `Rework started`, refreshes episode/composition state, and focuses `EpisodeActivityZone`.
-  - M2. `Edit fields` opens in `EditorModal` (`fullScreen` below `sm`, focusing the targeted field row when opened via `Not set · Add value`), edits active `episode`-level custom fields via `channels.setFieldValues`, keeps `Save fields` disabled with `No changes` when clean, and on success stays open clean (`No changes`) with `Episode fields saved` in `ToastSlot`.
+  - M1. `Rework step` opens in `EditorModal` (bottom sheet below `sm`), requires non-blank `Rework notes`, disables submission while pending or while `status` is `producing`/`waiting`, and on success closes, shows top-left toast `Rework started`, refreshes episode/composition state, and focuses `EpisodeActivityZone`.
+  - M2. `Edit fields` opens in `EditorModal` (bottom sheet below `sm`, focusing the targeted field row when opened via `Not set · Add value`), edits active `episode`-level custom fields via `channels.setFieldValues`, keeps `Save fields` disabled with `No changes` when clean, and on success closes with `Episode fields saved` on the page and returns focus.
   - M3. Both modals guard dirty close in place (`Discard changes` / `Keep editing`) and restore focus to the trigger control when closed (`Escape` or `Cancel`).
   - M4. On server refusal, both modals stay open with typed values preserved and display a persistent specific error in `ToastSlot`; in `Edit fields`, untouched rows follow live refreshes while dirty rows keep the owner's draft (`P2-R8`).
-  - M5. Below `sm` (`320px`, `375px`), every `EditorModal` renders full-screen with its own scrolling root layer under a sticky `EditorModalFooter` keeping every field reachable above the footer while the page behind stays fixed.
-  - M6. Page-level toasts dock bottom-right from `sm` up and along the bottom below `sm`, clear of header, navbar, and focused controls (`D16`); modal toasts stay inside `ToastSlot`.
+  - M5. Below `sm` (`320px`, `375px`), every `EditorModal` renders as a bottom sheet with its own scrolling body between visible header and `EditorModalFooter` keeping every field reachable above the footer while the page behind stays fixed.
+  - M6. Toasts appear at the top-left under the app header, or in a band under the drawer header when the drawer reaches that corner or on phones; toast text and close button remain visible.
 - **MUST NOT**:
   - N1. Never render inline `Rework` forms or inline field inputs on `/episodes/$episodeId` (`RULE-one-view`).
   - N2. Never discard a dirty draft on `Escape` or backdrop click without in-place confirmation.
-  - N3. Never close `Edit fields` on a successful save (`RULE-dialog-save` multi-section editor rule), and never clear `Rework notes` before server confirmation.
-  - N4. Never place page toasts top-right on desktop (`D16`) or allow a modal toast to cover dialog controls (`C4`).
+  - N3. Never close either drawer on failure, conflict or partial save, and never clear `Rework notes` before server confirmation.
+  - N4. Never obscure toast text or its close button, or let a toast cover drawer controls (`C4`).
 
 #### Scenario REQ-video-ui-008.S1: Rework step modal validates, submits, closes, toasts, and focuses activity
 
@@ -467,16 +469,16 @@ Layers: ut, web-e2e, ui, visual
 
 - **Given** `ep_1` is `held` at `material` with `script` started
 - **When** the owner clicks `Rework Script`, tries submitting blank notes, then enters `"Open on the 2008 crash"` and clicks `Start rework`
-- **Then** blank notes fail client validation with zero requests, valid submission closes `Rework step`, shows bottom-right page toast `Rework started`, marks `material` `Outdated`, and focuses `EpisodeActivityZone`
+- **Then** blank notes fail client validation with zero requests, valid submission closes `Rework step`, shows top-left page toast `Rework started`, marks `material` `Outdated`, and focuses `EpisodeActivityZone`
 
-#### Scenario REQ-video-ui-008.S2: Edit episode fields saves in place, stays open clean, and preserves dirty drafts across refresh and error
+#### Scenario REQ-video-ui-008.S2: Edit episode fields closes on success and preserves dirty drafts across refresh and error
 
 Proves: M2, M4, N1, N3
 Layers: ut, web-e2e, ui, visual
 
 - **Given** `ep_1` has active episode fields `"Hook Angle"` (`Agent`) and `"Key Tickers"` (`You`)
 - **When** the owner opens `Edit fields` via `Not set · Add value` on `"Key Tickers"`, edits `"Key Tickers"` to `"NVDA"`, sees `"Hook Angle"` refresh on server update, saves successfully, and in a second case hits `CONFLICT`
-- **Then** `"Key Tickers"` receives initial focus, untouched `"Hook Angle"` follows server updates while dirty `"Key Tickers"` keeps `"NVDA"`, successful save keeps `Edit fields` open in clean `No changes` state with `Episode fields saved` in `ToastSlot`, and `CONFLICT` keeps `"NVDA"` with a persistent `ToastSlot` error
+- **Then** `"Key Tickers"` receives initial focus, untouched `"Hook Angle"` follows server updates while dirty `"Key Tickers"` keeps `"NVDA"`, successful save closes `Edit fields` with `Episode fields saved` on the page and focus returned, and `CONFLICT` keeps `"NVDA"` with a persistent `ToastSlot` error
 
 #### Scenario REQ-video-ui-008.S3: Dirty close confirms in place and restores trigger focus on close
 
@@ -487,14 +489,14 @@ Layers: ut, web-e2e, ui, visual
 - **When** the owner presses `Escape`, clicks `Keep editing`, then presses `Escape` again and clicks `Discard changes`
 - **Then** `Keep editing` preserves all typed input, and `Discard changes` closes the modal without saving and returns focus to the button that opened it
 
-#### Scenario REQ-video-ui-008.S4: Mobile modals render full-screen with sticky footer and desktop page toasts dock bottom-right
+#### Scenario REQ-video-ui-008.S4: Mobile drawers render bottom sheets with visible footer and toasts remain visible
 
 Proves: M5, M6, N4
 Layers: ut, web-e2e, ui, visual
 
 - **Given** `Rework step` and `Edit fields` opened at `320px` and `375px`, and a page toast triggered at `1440px`
 - **When** the owner tabs to the last field on mobile and inspects toast placement at `1440px`
-- **Then** mobile modals render `data-full-screen` with the last input visible above `EditorModalFooter`, zero horizontal overflow occurs, and at `1440px` page toasts dock bottom-right clear of header, navbar, and focused controls
+- **Then** mobile drawers render as bottom sheets with a visible page gap and the last input visible above `EditorModalFooter`, zero horizontal overflow occurs, and at `1440px` page toasts remain visible at top-left
 
 ---
 
@@ -569,12 +571,12 @@ Layers: ut, ui, visual
   - M2. Token forms stay distinct across all Video pages: dot `StatusPill` for status, `CategoryText` for kind/evidence/order, mono `Code` for `failedTask`/field keys, and icon-only `ActorChip` (`Agent`/`You`) for actors.
   - M3. `PlannedEpisodesCard`, `Steps` outputs, and `Cuts` rows satisfy `expectRowRhythm` (`±1px` resting height, centred controls, single-line layout at `≥320px`, ellipsized names before wrap) across `320px`, `375px`, `768px`, and `1440px` in `light` and `dark`.
   - M4. All `(i)` `InfoTip` explanations open only on click/tap/`Enter`, close on `Escape` returning focus, and never duplicate explanations or open on casual hover; copy uses sentence case, verb-first buttons, zero explainer paragraphs, zero unrequested counts, and concise toasts (`Producing episode…` / `Episode queued`, `Output approved`, `Episode cancelled`, `Episode retrying`, `Rework started`, `Episode fields saved`, `Episodes in production set to <N>`).
-  - M5. Hover on all Video clickables and status pills changes colour only (`expectHoverColourOnly`), and zero inner scrollbars exist in cards, lists, or modal bodies (`expectNoInnerScrollbars`).
+  - M5. Hover on all Video clickables and status pills changes colour only (`expectHoverColourOnly`), and zero independent inner scrollbars exist in cards or lists; the drawer body may scroll (`expectNoInnerScrollbars`).
   - M6. At `320px`, `375px`, and `200%` zoom, Video routes have zero horizontal overflow, `≥44×44px` mobile touch targets, `Burger` nav closing on selection, unobscured `:focus-visible` rings, and `expectAxeClean` passing in `light`, `dark`, scheme-toggle reload, and OS-dark first load.
 - **MUST NOT**:
   - N1. Never render raw HTML elements, inline `style={{}}`, non-Phosphor icons, actor text pills, or text smaller than `12.5px`.
   - N2. Never open any explanation layer on hover, include inline helper paragraphs, or include unrequested counts.
-  - N3. Never introduce an inner scrollbar inside a card, list, or modal body, or animate geometry/shadow on hover.
+  - N3. Never introduce an independent inner scrollbar inside a card or list, or animate geometry/shadow on hover.
   - N4. Never obscure focused controls behind the sticky header or fail WCAG AA contrast in `light` or `dark`.
 
 #### Scenario REQ-video-ui-010.S1: Studio desk tokens, Phosphor icons, and min font size hold across light and dark

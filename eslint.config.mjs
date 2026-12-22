@@ -42,6 +42,11 @@ const CONTAINER_WITH_CLICK =
 const webUiBaseRules = [
   ...colorLiteralRules,
   {
+    selector:
+      ':matches(JSXOpeningElement[name.name="Drawer"], JSXOpeningElement[name.object.name="Drawer"]) > JSXAttribute[name.name="transitionProps"] Property[key.name="duration"][value.value=0]',
+    message: 'Drawer motion uses the shared transition; do not disable it.',
+  },
+  {
     selector: CONTAINER_WITH_CLICK,
     message:
       'No click handler on a container element. Use a Mantine interactive component (Button, ActionIcon, Anchor, NavLink, UnstyledButton) so keyboard and focus work (docs/ui-guide.md §6 Accessibility).',
@@ -99,6 +104,24 @@ const mantineFullRules = [
       'No inline style={{}} prop on DOM elements or components. Use Mantine style props, Styles API (classNames/styles), or *.module.css (docs/ui-guide.md "Use the whole library").',
   },
 ];
+
+/**
+ * A drawer mounts a frame after it is opened, so a test that reads a dialog with `getByRole` passes
+ * or fails on timing: await it with `findByRole`. Matches a `'dialog'` literal and the registered
+ * dialog identities (`UI.…Modal.role`, `UI.…Drawer.role`, also the `(name)` factory form).
+ */
+const SYNC_DIALOG_QUERY = [
+  'arguments.0.value=/^(alert)?dialog$/',
+  'arguments.0.property.name="role"][arguments.0.object.property.name=/(Modal|Drawer|Dialog)$/i',
+  'arguments.0.property.name="role"][arguments.0.object.name=/(Modal|Drawer|Dialog)$/i',
+  'arguments.0.property.name="role"][arguments.0.object.callee.property.name=/(Modal|Drawer|Dialog)$/i',
+].flatMap((dialog) =>
+  ['callee.name', 'callee.property.name'].map((callee) => ({
+    selector: `CallExpression[${callee}=/^get(All)?ByRole$/][${dialog}]`,
+    message:
+      'Await a dialog with findByRole: it mounts a frame after it opens. To check one is still open, assert on the element you already hold.',
+  })),
+);
 
 export default tseslint.config(
   {
@@ -176,6 +199,27 @@ export default tseslint.config(
     },
   },
   {
+    // All application drawers and modals use the shared layer implementations.
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/shared/ui/**', 'apps/web/src/**/*.test.tsx', 'apps/web/src/test/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            NO_BREADCRUMBS,
+            { name: '@mantine/notifications', message: 'Use the shared toast provider.' },
+            {
+              name: '@mantine/core',
+              importNames: ['Modal', 'Drawer'],
+              message: 'Use a shared overlay.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // docs/ui-guide.md "Use the whole library" (RULE-mantine-full): no raw HTML DOM elements
     // (except <form>) and no inline style={{}} prop in feature/shared UI code.
     files: ['apps/web/src/**/*.tsx'],
@@ -227,6 +271,12 @@ export default tseslint.config(
             "Import '@mantine/core/styles.css' before anything else, or Mantine's rules override our *.module.css (RULE-style-order).",
         },
       ],
+    },
+  },
+  {
+    files: ['apps/web/src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', ...webUiBaseRules, ...SYNC_DIALOG_QUERY],
     },
   },
 );

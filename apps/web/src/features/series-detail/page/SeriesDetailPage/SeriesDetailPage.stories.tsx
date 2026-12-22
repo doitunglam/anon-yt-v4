@@ -24,6 +24,7 @@ import {
   seriesField,
 } from '../../../../test/series-detail-fixtures';
 import { SeriesDetailPage } from './SeriesDetailPage';
+import { expectDrawerPlace, findOpenDrawer } from '../../../../test/story-drawer';
 
 /**
  * UI layer (docs/testing-guide.md §6) for the Studio desk series detail page: one story per state
@@ -454,7 +455,7 @@ export const EditSeriesClean = meta.story({
     const canvas = within(canvasElement);
     await heading(canvas, STRESS.title);
     await userEvent.click(byId(canvas, UI.editSeriesButton));
-    const modal = within(await findById(portal(), UI.editSeriesModal));
+    const modal = within(await findOpenDrawer(UI.editSeriesModal));
     await expect(modal.getByText('No changes')).toBeVisible();
     await expect(byId(modal, UI.saveSeriesChangesButton)).toBeDisabled();
     const rows = modal.getAllByTestId(TID.seriesFieldRow);
@@ -471,7 +472,7 @@ export const EditSeriesClean = meta.story({
 });
 
 export const EditSeriesSaved = meta.story({
-  name: '[REQ-series-ui-004.S1] [REQ-series-ui-009.S2] [REQ-series-ui-010.S6] Edit series saved stays open',
+  name: '[REQ-series-ui-004.S1] [REQ-series-ui-009.S2] [REQ-series-ui-010.S6] Edit series saved closes',
   tags: ['visual-viewport'],
   parameters: {
     apiClient: (() => {
@@ -494,8 +495,11 @@ export const EditSeriesSaved = meta.story({
     await userEvent.type(title, 'Hidden Leverage');
     await userEvent.click(byId(modal, UI.saveSeriesChangesButton));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Series saved'));
-    await expect(byId(portal(), UI.editSeriesModal)).toBeVisible();
-    await expect(modal.getByText('No changes')).toBeVisible();
+    await waitFor(() =>
+      expect(
+        portal().queryByRole(UI.editSeriesModal.role, { name: UI.editSeriesModal.name }),
+      ).toBeNull(),
+    );
   },
 });
 
@@ -702,7 +706,7 @@ const LONG_VALUES = {
 };
 
 export const EditSeriesMobile = meta.story({
-  name: '[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is full-screen at 320 and stacks long fields',
+  name: '[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is a bottom sheet at 320 and stacks long fields',
   tags: ['visual-viewport'],
   globals: { viewport: { value: 'mobile1', isRotated: false } },
   parameters: { apiClient: mockClient(STRESS) },
@@ -710,17 +714,8 @@ export const EditSeriesMobile = meta.story({
     const canvas = within(canvasElement);
     await heading(canvas, STRESS.title);
     await userEvent.click(byId(canvas, UI.editSeriesButton));
-    const dialog = await findById(portal(), UI.editSeriesModal);
-    await waitFor(() => {
-      const rect = dialog.getBoundingClientRect();
-      if (isMobileViewport()) {
-        expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
-        expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
-      } else {
-        expect(rect.width).toBeLessThan(window.innerWidth - 2);
-        expect(rect.height).toBeLessThan(window.innerHeight - 2);
-      }
-    });
+    const dialog = await findOpenDrawer(UI.editSeriesModal);
+    expectDrawerPlace(dialog);
     const row = within(dialog)
       .getAllByTestId(TID.seriesFieldRow)
       .find((r) => r.textContent?.includes('Primary source URL'))!;

@@ -4,7 +4,7 @@
  * under every dialog, menu and toast. Its head and composer stay in place; only the conversation
  * scrolls. Below `sm` it covers the page.
  */
-.panel {
+.panel.panel {
   position: fixed;
   z-index: calc(var(--mantine-z-index-app) + 1);
   top: var(--app-shell-header-height, 0px);
@@ -56,7 +56,7 @@
 }
 
 @media (min-width: $mantine-breakpoint-sm) {
-  .panel {
+  .panel.panel {
     width: 24rem;
     border-inline-start: 1px solid var(--mantine-color-default-border);
   }

@@ -104,7 +104,6 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     'Saving fields…',
     'Fields saved',
   );
-  await tabA.keyboard.press('Escape');
   await expect(modalA).toHaveCount(0);
 
   // 4. A metadata save and a channel field-value save inside Edit channel modal.
@@ -131,11 +130,14 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     tabA.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
   ).toBeVisible();
 
+  await expect(editModalA).toHaveCount(0);
+
   const taglineValue = UI.attributeValueInput('Tagline');
   await settleToast(
     tabA,
     `**/channels/${channel.id}/field-values/**`,
     async () => {
+      await openEditChannelModal(tabA);
       await editModalA
         .getByRole(taglineValue.role, { name: taglineValue.name, exact: true })
         .fill('Not financial advice.');
@@ -146,7 +148,6 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     'Saving…',
     'Channel saved',
   );
-  await tabA.keyboard.press('Escape');
   await expect(editModalA).toHaveCount(0);
 
   // 5. Delete via the header's inline trash icon -> in-place confirm: the toast, then back to the

@@ -167,7 +167,7 @@ export function useChannelDetailWrites(
     answersConflictInPlace = false,
   ): Promise<FieldsSaveAttempt> => {
     if (!channel || plans.length === 0) return { saved: false, fieldErrors: {} };
-    // The chain starts from the channel the modal was opened on. Each level's save carries that
+    // The chain starts from the channel the drawer was opened on. Each level's save carries that
     // level's own definitions as its CAS base, and a level's answer becomes the base for the
     // levels after it, so a stale tab still reads as a `CONFLICT` rather than a revert.
     let current = channel;
@@ -188,7 +188,7 @@ export function useChannelDetailWrites(
         return current;
       },
       { pending: 'Saving fields…', success, errorPrefix: 'Save failed' },
-      // A definitions `CONFLICT` is answered in the modal (`Load latest fields`), not by a toast.
+      // A definitions `CONFLICT` is answered in the drawer (`Load latest fields`), not by a toast.
       {
         prepare: passive.flush,
         ...(answersConflictInPlace ? { quietError: isConflictError } : {}),

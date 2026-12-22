@@ -11,7 +11,9 @@ describe('InfoTip (D1/D7)', () => {
 
   it('[REQ-channel-027.S3] never opens on hover or focus, only on click/tap/Enter', async () => {
     vi.useFakeTimers();
-    renderWithProviders(<InfoTip subject="Sponsor policy" description="Whether paid reads are allowed." />);
+    renderWithProviders(
+      <InfoTip subject="Sponsor policy" description="Whether paid reads are allowed." />,
+    );
 
     const trigger = screen.getByRole('button', { name: 'About Sponsor policy' });
     fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
@@ -31,7 +33,7 @@ describe('InfoTip (D1/D7)', () => {
     expect(trigger).toHaveFocus();
   });
 
-  it('[REQ-channel-035.S1] drawer mode opens a Mantine Drawer on click and closes on Escape', () => {
+  it('[REQ-channel-035.S1] drawer mode opens a Mantine Drawer on click and closes on Escape', async () => {
     renderWithProviders(
       <InfoTip
         mode="drawer"
@@ -50,10 +52,11 @@ describe('InfoTip (D1/D7)', () => {
     ).not.toBeInTheDocument();
 
     fireEvent.click(trigger);
-    const drawer = screen.getByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+    const drawer = await screen.findByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
       name: UI.seriesEpisodeFieldsExplanationDrawer.name,
     });
     expect(drawer).toHaveTextContent('Full legend and failure explanation.');
+    expect(screen.getAllByTestId(TID.drawerOverlay)).toHaveLength(1);
 
     fireEvent.keyDown(drawer, { key: 'Escape' });
     expect(
@@ -61,5 +64,26 @@ describe('InfoTip (D1/D7)', () => {
         name: UI.seriesEpisodeFieldsExplanationDrawer.name,
       }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByTestId(TID.drawerOverlay)).not.toBeInTheDocument();
+  });
+
+  it('[DR4] drawer close button renders an 18px icon matching EditorModal', () => {
+    renderWithProviders(
+      <InfoTip
+        mode="drawer"
+        subject="these fields"
+        description="Full legend and failure explanation."
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: UI.seriesEpisodeFieldsExplanationDrawer.name }),
+    );
+    const closeBtn = screen.getByRole('button', { name: UI.closeExplanationButton.name });
+    const icon = closeBtn.firstElementChild;
+    expect(icon).not.toBeNull();
+    expect(icon?.tagName.toLowerCase()).toBe('svg');
+    expect(icon?.getAttribute('width')).toBe('18');
+    expect(icon?.getAttribute('height')).toBe('18');
   });
 });

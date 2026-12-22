@@ -22,6 +22,7 @@ import {
   stepRow,
   toastContaining,
   toastItems,
+  drawerEntered,
 } from './support/app.js';
 
 import { formatContext, openContextPage } from './support/contexts.js';
@@ -681,11 +682,11 @@ test('[REQ-channel-030.S5] owner edits output brief and checks via the inline pe
   await modal.getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }).click();
   await expect(briefInput).toHaveValue('Tight 10-minute plain-English script.');
 
-  // Save persists via CAS and settles consequence toast while keeping modal open clean
+  // Save persists via CAS, closes the drawer and settles the page toast
   await saveBtn.click();
   await expect(toastContaining(page, 'Output saved')).toBeVisible();
-  await expect(modal.getByText('No changes')).toBeVisible();
-  await expect(saveBtn).toBeDisabled();
+  await expect(modal).toBeHidden();
+  await expect(page.getByRole(scriptPencil.role, { name: scriptPencil.name })).toBeFocused();
 
   const savedScript = (await channelsApi.get(channel.id)).outputPlan.types.find(
     (type) => type.name === 'Script',
@@ -693,7 +694,8 @@ test('[REQ-channel-030.S5] owner edits output brief and checks via the inline pe
   expect(savedScript?.brief).toBe('Tight 10-minute plain-English script.');
   expect(savedScript?.checklist).toEqual(['Cite primary filing', 'No jargon without definition']);
 
-  // Dirty close with Discard changes closes without persisting the unsaved edit
+  // Reopen, then discard an unsaved edit.
+  await page.getByRole(scriptPencil.role, { name: scriptPencil.name }).click();
   await briefInput.fill('Discarded draft.');
   await modal.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }).click();
   await modal
@@ -747,6 +749,7 @@ test('[REQ-channel-030.S5] keyboard and mouse reorder of check rows reorders the
   const dialogId = UI.editOutputModal('Script');
   const modal = page.getByRole(dialogId.role, { name: dialogId.name });
   await expect(modal).toBeVisible();
+  await drawerEntered(modal);
 
   const checkValues = async () => {
     const values: string[] = [];
@@ -1300,6 +1303,7 @@ test('[UIC-H2] [REQ-channel-030.S9] [REQ-channel-035.S1] at 320px the Production
     name: planGuideDrawer.name,
   });
   await expect(drawer).toBeVisible();
+  await drawerEntered(drawer);
   const drawerMetrics = await drawer.evaluate((element) => ({
     scrollWidth: element.scrollWidth,
     clientWidth: element.clientWidth,

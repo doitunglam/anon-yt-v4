@@ -181,15 +181,73 @@ describe('CI workflow', () => {
   it('runs all e2e layers in parallel jobs behind the original aggregate check', () => {
     const byId = jobs();
     assert.match(byId.verify, /^ {8}run: pnpm verify$/m);
-    assert.match(byId['e2e-api-web'], /run: pnpm test:e2e:api && pnpm test:e2e:web/);
+    assert.match(byId['e2e-api-web'], /^ {8}run: pnpm test:e2e:web /m);
     assert.match(byId['e2e-storybook-visual'], /run: pnpm test:storybook && pnpm test:visual/);
-    assert.match(byId.e2e, /name: e2e \(API \+ Playwright \+ Storybook \+ BackstopJS\)/);
+    // The merge rule names this check, so the whole line is pinned.
+    assert.match(byId.e2e, /^ {4}name: e2e \(API \+ Playwright \+ Storybook \+ BackstopJS\)$/m);
     assert.match(byId.e2e, /if: always\(\)/);
     assert.match(byId.e2e, /needs: \[e2e-api-web, e2e-storybook-visual\]/);
     assert.match(
       byId.e2e,
       /test "\$API_WEB_RESULT" = success && test "\$STORYBOOK_VISUAL_RESULT" = success/,
     );
+  });
+
+  /** The shard numbers of the Playwright job's matrix. */
+  function shards() {
+    const match = /^ {6}fail-fast: false\n {6}matrix:\n {8}shard: \[([\d, ]+)\]$/m.exec(
+      jobs()['e2e-api-web'],
+    );
+    assert.ok(match, 'the Playwright job is a shard matrix that lets every shard finish');
+    return match[1].split(',').map(Number);
+  }
+
+  it('runs every Playwright shard of the matrix once', () => {
+    const job = jobs()['e2e-api-web'];
+    const total = Number(/^ {6}SHARDS: (\d+)$/m.exec(job)?.[1]);
+    assert.ok(total > 1, 'the suite is split');
+    assert.deepEqual(
+      shards(),
+      Array.from({ length: total }, (_, index) => index + 1),
+      'the matrix is 1..SHARDS, so no part of the suite is left out',
+    );
+    assert.match(job, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}$/m);
+    assert.match(job, /^ {8}run: pnpm test:e2e:web --shard="\$SHARD\/\$SHARDS"( |$)/m);
+  });
+
+  it('gives every shard its own report, all linked in the pull request comment', () => {
+    const job = jobs()['e2e-api-web'];
+    const gate = jobs().e2e;
+    assert.match(job, /prefix="[^"\n]*playwright-\$\{SHARD\}"/, 'each shard has its own R2 path');
+    assert.match(job, /echo "url_\$\{SHARD\}=\$url" >> "\$GITHUB_OUTPUT"/);
+    assert.match(job, /^ {10}name: playwright-report-shard-\$\{\{ matrix\.shard \}\}$/m);
+    for (const shard of shards()) {
+      assert.ok(
+        job.includes(`report_url_${shard}: \${{ steps.publish.outputs.url_${shard} }}`),
+        `shard ${shard} has its own job output`,
+      );
+      assert.ok(
+        gate.includes(
+          `PLAYWRIGHT_URL_${shard}: \${{ needs.e2e-api-web.outputs.report_url_${shard} }}`,
+        ),
+        `the comment step reads the report of shard ${shard}`,
+      );
+      assert.ok(
+        gate.includes(`$(link "$PLAYWRIGHT_URL_${shard}")`),
+        `the comment links the report of shard ${shard}`,
+      );
+    }
+  });
+
+  it('runs the API e2e layer in exactly one shard', () => {
+    assert.equal(workflow.match(/pnpm test:e2e:api\b/g)?.length, 1, 'it is named once');
+    const api = workflowSteps(jobs()['e2e-api-web']).find((step) =>
+      /^ {8}run: pnpm test:e2e:api$/m.test(step.body),
+    );
+    assert.ok(api, 'a step of the shard job runs it');
+    const only = /^ {8}if: matrix\.shard == (\d+)$/m.exec(api.body);
+    assert.ok(only, 'the step is limited to one shard');
+    assert.ok(shards().includes(Number(only[1])), 'and that shard is in the matrix');
   });
 
   it('starts Postgres and Redis and migrates for each test job', () => {
@@ -235,7 +293,7 @@ describe('CI workflow', () => {
       });
   }
 
-  it('uploads the Playwright report and the collected BackstopJS folder only when a step fails', () => {
+  it('uploads the reports only when a step fails, or a Playwright shard is cancelled', () => {
     const e2eSteps = [
       ...workflowSteps(jobs()['e2e-api-web']),
       ...workflowSteps(jobs()['e2e-storybook-visual']),
@@ -248,7 +306,6 @@ describe('CI workflow', () => {
       'no other e2e step uploads an artifact',
     );
     for (const upload of uploads) {
-      assert.match(upload.body, /^ {8}if: failure\(\)$/m, 'a report is uploaded only on failure');
       assert.match(
         upload.body,
         /actions\/upload-artifact@v7/,
@@ -256,6 +313,12 @@ describe('CI workflow', () => {
       );
     }
     const [playwright, backstop] = uploads;
+    assert.match(
+      playwright.body,
+      /^ {8}if: failure\(\) \|\| cancelled\(\)$/m,
+      'a shard that timed out still uploads what it has',
+    );
+    assert.match(backstop.body, /^ {8}if: failure\(\)$/m, 'uploaded only on failure');
     assert.match(
       playwright.body,
       /^ {10}path: \|\n {12}apps\/web\/playwright-report\/$/m,

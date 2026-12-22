@@ -94,11 +94,22 @@ jobs:
         run: pnpm verify
 
   # Run the independent e2e layers concurrently and retain the existing required check below.
+  # Playwright is too long for one job, so it is split into shards, each on its own runner with its
+  # own Postgres and Redis (one worker inside a shard, `playwright.config.ts`). The API e2e layer
+  # runs once, in shard 1. Changing the shard count means changing `matrix.shard`, `SHARDS`, the
+  # `report_url_*` outputs and the pull request comment below.
   e2e-api-web:
-    name: e2e API and Playwright
+    name: e2e API and Playwright (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # One key per shard: matrix legs share the job's outputs, and each leg writes only its own.
     outputs:
-      report_url: ${{ steps.publish.outputs.url }}
+      report_url_1: ${{ steps.publish.outputs.url_1 }}
+      report_url_2: ${{ steps.publish.outputs.url_2 }}
+      report_url_3: ${{ steps.publish.outputs.url_3 }}
     timeout-minutes: 45
     services:
       postgres:
@@ -135,6 +146,8 @@ jobs:
       E2E_DB_PREFIX: zz_ci_
       VISUAL_PORT: 6352
       VISUAL_BASE_URL: http://127.0.0.1:6352
+      SHARD: ${{ matrix.shard }}
+      SHARDS: 3
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -160,8 +173,14 @@ jobs:
       - name: Run migrations
         run: pnpm db:migrate
 
-      - name: Run API and web e2e
-        run: pnpm test:e2e:api && pnpm test:e2e:web
+      - name: Run API e2e
+        if: matrix.shard == 1
+        run: pnpm test:e2e:api
+
+      # The global timeout (35 minutes) ends a hung shard from inside Playwright, before the job's
+      # own limit cancels it, so the HTML report is still written and published.
+      - name: Run web e2e
+        run: pnpm test:e2e:web --shard="$SHARD/$SHARDS" --global-timeout=2100000
 
       # Publishes the Playwright report to the R2 bucket served at vars.REPORTS_BASE_URL (Cloudflare Access
       # keeps it private). Uses only the runner's AWS CLI against R2's S3 API. Without the secrets
@@ -183,19 +202,19 @@ jobs:
             echo "::notice::R2 credentials are not available to this run; the Playwright report was not published."
             exit 0
           fi
-          prefix="runs/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/playwright"
+          prefix="runs/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/playwright-${SHARD}"
           test -d apps/web/playwright-report || { echo "::notice::No Playwright report was produced."; exit 0; }
           aws s3 sync apps/web/playwright-report "s3://${R2_BUCKET}/${prefix}" \
             --endpoint-url "$R2_ENDPOINT" --only-show-errors
           url="${REPORTS_BASE_URL}/${prefix}/index.html"
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "### Playwright report: [open report]($url)" >> "$GITHUB_STEP_SUMMARY"
+          echo "url_${SHARD}=$url" >> "$GITHUB_OUTPUT"
+          echo "### Playwright report, shard ${SHARD}/${SHARDS}: [open report]($url)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Playwright report and traces
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-shard-${{ matrix.shard }}
           path: |
             apps/web/playwright-report/
             apps/web/test-results/
@@ -370,7 +389,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PLAYWRIGHT_URL: ${{ needs.e2e-api-web.outputs.report_url }}
+          PLAYWRIGHT_URL_1: ${{ needs.e2e-api-web.outputs.report_url_1 }}
+          PLAYWRIGHT_URL_2: ${{ needs.e2e-api-web.outputs.report_url_2 }}
+          PLAYWRIGHT_URL_3: ${{ needs.e2e-api-web.outputs.report_url_3 }}
           STORYBOOK_TESTS_URL: ${{ needs.e2e-storybook-visual.outputs.storybook_tests_url }}
           STORYBOOK_URL: ${{ needs.e2e-storybook-visual.outputs.storybook_url }}
           BACKSTOP_URL: ${{ needs.e2e-storybook-visual.outputs.backstop_url }}
@@ -383,7 +404,7 @@ jobs:
 
           | Layer | Result | Report |
           |---|---|---|
-          | e2e API and Playwright | $API_WEB_RESULT | Playwright: $(link "$PLAYWRIGHT_URL") |
+          | e2e API and Playwright (3 shards) | $API_WEB_RESULT | Playwright shard 1: $(link "$PLAYWRIGHT_URL_1") · shard 2: $(link "$PLAYWRIGHT_URL_2") · shard 3: $(link "$PLAYWRIGHT_URL_3") |
           | Storybook and BackstopJS | $STORYBOOK_VISUAL_RESULT | Storybook tests: $(link "$STORYBOOK_TESTS_URL") · Built Storybook: $(link "$STORYBOOK_URL") · BackstopJS: $(link "$BACKSTOP_URL") |
 
           Failures are also annotated on the changed files."

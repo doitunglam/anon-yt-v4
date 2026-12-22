@@ -203,9 +203,19 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
       'sponsor-policy': 'No crypto exchanges.',
     });
 
-    // Modal stays open in clean state ("No changes", Save disabled)
-    await waitFor(() => expect(scoped.getByText('No changes')).toBeInTheDocument());
-    expect(saveBtn).toBeDisabled();
+    // The save closes the Modal (DR8); reopened, it is clean.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+      ).not.toBeInTheDocument(),
+    );
+    const reopened = within(await openEditChannelModal(user));
+    expect(reopened.getByText('No changes')).toBeInTheDocument();
+    expect(
+      reopened.getByRole(UI.saveChannelChangesButton.role, {
+        name: UI.saveChannelChangesButton.name,
+      }),
+    ).toBeDisabled();
   });
 
   it('[REQ-channel-034.S1] [REQ-channel-035.S1] supports 0-row empty table, 1-row inline actions, + Add field, and column InfoTip popovers', async () => {

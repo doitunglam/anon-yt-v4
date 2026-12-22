@@ -12,6 +12,7 @@ import {
 } from '../../../../test/mock-api';
 import { makeStressPlaybookFixtures } from '../../../../test/playbook-fixtures';
 import { PlaybookDetailPage } from './PlaybookDetailPage';
+import { expectDrawerGone, expectDrawerPlace, findOpenDrawer } from '../../../../test/story-drawer';
 
 /**
  * UI layer (docs/testing-guide.md §6) for REQ-playbook-014: one story per detail-page state
@@ -940,12 +941,12 @@ export const MoveUseSubmitSuccess = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the owner opens Add move use modal, fills the cut ref, and submits', async () => {
+    await step('the owner opens Add move use drawer, fills the cut ref, and submits', async () => {
       await expect(await canvas.findByText(/No cut uses it yet/i)).toBeInTheDocument();
       await userEvent.click(
         canvas.getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
       );
-      const dialog = screen.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+      const dialog = await findOpenDrawer(UI.addMoveUseModal);
       await userEvent.type(
         within(dialog).getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name }),
         'cut_09',
@@ -964,12 +965,10 @@ export const MoveUseSubmitSuccess = meta.story({
       await expect(errorToast ?? null).toBeNull();
     });
 
-    await step('cut_09 appears in the list and the modal closes', async () => {
+    await step('cut_09 appears in the list and the drawer closes', async () => {
       await expect(await canvas.findByText('cut_09')).toBeInTheDocument();
       await expect(canvas.queryByText(/No cut uses it yet/i)).toBeNull();
-      await expect(
-        screen.queryByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name }),
-      ).toBeNull();
+      await expectDrawerGone(UI.addMoveUseModal);
     });
   },
 });
@@ -1018,7 +1017,7 @@ export const ReviseMoveModalOpen = meta.story({
     await userEvent.click(
       await canvas.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
     );
-    const dialog = screen.getByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name });
+    const dialog = await findOpenDrawer(UI.reviseMoveModal);
     await expect(
       within(dialog).getByRole(UI.reviseNotesInput.role, { name: UI.reviseNotesInput.name }),
     ).toBeInTheDocument();
@@ -1042,7 +1041,7 @@ export const AddMoveUseModalOpen = meta.story({
     await userEvent.click(
       await canvas.findByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
     );
-    const dialog = screen.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+    const dialog = await findOpenDrawer(UI.addMoveUseModal);
     await expect(
       within(dialog).getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name }),
     ).toBeInTheDocument();
@@ -1285,7 +1284,7 @@ export const AsyncApproveSurvivesReplay = meta.story({
   },
 });
 
-/** Dirty close and server conflict preserve the draft in Revise move modal. */
+/** Dirty close and server conflict preserve the draft in Revise move drawer. */
 export const ReviseMoveDirtyAndConflict = meta.story({
   name: '[REQ-playbook-ui-007.S3] Revise move dirty close and conflict',
   tags: ['visual-viewport'],
@@ -1304,7 +1303,7 @@ export const ReviseMoveDirtyAndConflict = meta.story({
     await userEvent.click(
       await canvas.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
     );
-    const dialog = screen.getByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name });
+    const dialog = await findOpenDrawer(UI.reviseMoveModal);
     const notes = within(dialog).getByRole(UI.reviseNotesInput.role, {
       name: UI.reviseNotesInput.name,
     });
@@ -1326,9 +1325,9 @@ export const ReviseMoveDirtyAndConflict = meta.story({
   },
 });
 
-/** Mobile modal renders full-screen with sticky footer. */
+/** `DR2`: on a phone the revision drawer is a bottom sheet with its footer in view. */
 export const MobileModalFullScreen = meta.story({
-  name: '[REQ-playbook-ui-007.S4] Mobile modal full-screen',
+  name: '[REQ-playbook-ui-007.S4] Mobile drawer bottom sheet',
   tags: ['visual-viewport'],
   globals: { viewport: 'mobile1' },
   parameters: {
@@ -1343,7 +1342,8 @@ export const MobileModalFullScreen = meta.story({
     await userEvent.click(
       await canvas.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
     );
-    const dialog = screen.getByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name });
+    const dialog = await findOpenDrawer(UI.reviseMoveModal);
+    expectDrawerPlace(dialog);
     await expect(
       within(dialog).getByRole(UI.startRevisionButton.role, { name: UI.startRevisionButton.name }),
     ).toBeVisible();
@@ -1370,7 +1370,7 @@ export const PageToastAndConciseCopy = meta.story({
     await userEvent.hover(addBtn);
     await expect(getComputedStyle(addBtn).transform).toBe('none');
     await userEvent.click(addBtn);
-    const dialog = screen.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+    const dialog = await findOpenDrawer(UI.addMoveUseModal);
     await userEvent.type(
       within(dialog).getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name }),
       'cut_99',

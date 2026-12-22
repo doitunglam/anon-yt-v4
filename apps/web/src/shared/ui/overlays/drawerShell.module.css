@@ -1,0 +1,37 @@
+/**
+ * The one drawer layout (DR2, DR4): the panel is a column that never scrolls, the header keeps its
+ * place and only the body between scrolls. Below `sm` the panel is a bottom sheet.
+ *
+ * Classes are doubled because `theme.ts` -> `InfoTip` -> `drawerShell.ts` can bundle this sheet
+ * before `@mantine/core/styles.css` in production builds; `(0, 2, 0)` always beats Mantine's
+ * single-class `.m_*` rules regardless of CSS order.
+ */
+.content.content {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100dvh;
+  overflow: visible;
+}
+
+.body.body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A body with nothing focusable in it is focused to scroll it by keyboard. */
+.body.body:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .content.content {
+    height: auto;
+    overflow: hidden;
+    max-height: calc(100dvh - var(--mantine-spacing-md));
+    border-radius: var(--mantine-radius-lg) var(--mantine-radius-lg) 0 0;
+  }
+}

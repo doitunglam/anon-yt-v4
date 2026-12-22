@@ -4,6 +4,7 @@ import {
   Drawer,
   Popover,
   Text,
+  useMantineTheme,
   factory,
   useProps,
   useStyles,
@@ -11,7 +12,10 @@ import {
   type Factory,
   type StylesApiProps,
 } from '@mantine/core';
-import { InfoIcon } from '@phosphor-icons/react';
+import { useMediaQuery } from '@mantine/hooks';
+import { drawerMotion } from '../../overlays/drawerMotion';
+import { drawerShell, leavingPanelProps } from '../../overlays/drawerShell';
+import { InfoIcon, XIcon } from '@phosphor-icons/react';
 import { TID, UI } from '../../lib/test-ids';
 import classes from './InfoTip.module.css';
 
@@ -101,6 +105,8 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
     rootSelector: 'root',
   });
 
+  const theme = useMantineTheme();
+  const mobile = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.01em))`);
   const [opened, setOpened] = useState(false);
   const openedRef = useRef(opened);
   openedRef.current = opened;
@@ -162,20 +168,33 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
     return (
       <>
         {trigger}
-        <Drawer
+        <Drawer.Root
           opened={opened}
           onClose={closeLayer}
-          title={drawerTitle ?? label}
-          position="right"
-          closeButtonProps={{
-            'aria-label': UI.closeExplanationButton.name,
-            mih: { base: 44, sm: 28 },
-            miw: { base: 44, sm: 28 },
-          }}
-          transitionProps={{ duration: 0 }}
+          position={mobile ? 'bottom' : 'right'}
+          transitionProps={mobile ? drawerMotion.bottom : drawerMotion.right}
+          size={mobile ? 'auto' : 'md'}
+          classNames={{ content: drawerShell.content, body: drawerShell.body }}
         >
-          {typeof description === 'string' ? <Text size="sm">{description}</Text> : description}
-        </Drawer>
+          <Drawer.Overlay fixed data-testid={TID.drawerOverlay} />
+          <Drawer.Content {...leavingPanelProps(opened)}>
+            <Drawer.Header>
+              <Drawer.Title>{drawerTitle ?? label}</Drawer.Title>
+              <Drawer.CloseButton
+                aria-label={UI.closeExplanationButton.name}
+                icon={<XIcon size={18} />}
+                mih={{ base: 44, sm: 28 }}
+                miw={{ base: 44, sm: 28 }}
+              />
+            </Drawer.Header>
+            {/* Focusable, so a long explanation scrolls by keyboard. */}
+            <Drawer.Body tabIndex={0}>
+              <Text component="div" size="sm">
+                {description}
+              </Text>
+            </Drawer.Body>
+          </Drawer.Content>
+        </Drawer.Root>
       </>
     );
   }
@@ -196,7 +215,9 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
         data-testid={dropdownTestId ?? TID.infoTipPopover}
         data-mantine-stop-propagation={opened ? 'true' : undefined}
       >
-        {typeof description === 'string' ? <Text size="sm">{description}</Text> : description}
+        <Text component="div" size="sm">
+          {description}
+        </Text>
       </Popover.Dropdown>
     </Popover>
   );

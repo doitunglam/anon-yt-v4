@@ -17,7 +17,7 @@ import { EpisodeDetailPage } from '../page/EpisodeDetailPage';
 /**
  * UI layer (`RULE-no-touching-radii`, `[UIC-H8]`) for Video surfaces:
  * scrolls every below-the-fold Video section into view (Steps, Episode preview, Cuts, Planned
- * episodes, Production settings) across `320×640`, `768×1024`, and `1440×900`, including modals,
+ * episodes, Production settings) across `320×640`, `768×1024`, and `1440×900`, including drawers,
  * open `InfoTip` popovers, and focused controls so nothing hides below the initial `320×640` fold.
  */
 
@@ -55,8 +55,7 @@ const channel = makeDefaultChannelDetail({
 function episodeApi(episode = stress.episode): ApiClient {
   const base = createMockApiClient({
     channelsGet: async () => channel,
-    seriesGet: async () =>
-      makeDefaultSeriesDetail({ id: episode.seriesId, channelId: channel.id }),
+    seriesGet: async () => makeDefaultSeriesDetail({ id: episode.seriesId, channelId: channel.id }),
     channelsGetFieldValues: async (input) => ({
       channelId: input.channelId,
       level: input.level,
@@ -146,7 +145,9 @@ async function settle(): Promise<void> {
 }
 
 /** Resizes the runner iframe (no-op in top-level Backstop captures) across the audit viewports. */
-async function forEachViewport(check: (width: number, height: number) => Promise<void>): Promise<void> {
+async function forEachViewport(
+  check: (width: number, height: number) => Promise<void>,
+): Promise<void> {
   const frame = window.frameElement as HTMLIFrameElement | null;
   if (!frame) {
     await settle();
@@ -168,7 +169,10 @@ async function forEachViewport(check: (width: number, height: number) => Promise
   }
 }
 
-async function auditScrolledSections(canvasElement: HTMLElement, labelPrefix: string): Promise<void> {
+async function auditScrolledSections(
+  canvasElement: HTMLElement,
+  labelPrefix: string,
+): Promise<void> {
   await forEachViewport(async (w, h) => {
     canvasElement.scrollIntoView({ block: 'start' });
     await settle();
@@ -177,7 +181,9 @@ async function auditScrolledSections(canvasElement: HTMLElement, labelPrefix: st
     for (const [index, region] of regions.entries()) {
       region.scrollIntoView({ block: 'start' });
       await settle();
-      expectStoryNoTouchingRadii(region, { label: `${labelPrefix} @ ${w}x${h} region ${index + 1}` });
+      expectStoryNoTouchingRadii(region, {
+        label: `${labelPrefix} @ ${w}x${h} region ${index + 1}`,
+      });
     }
   });
 }

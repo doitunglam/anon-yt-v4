@@ -44,12 +44,12 @@ import {
   toastWith,
 } from './support/series-detail.js';
 import { STRESS_URL_VALUE } from './support/profiles.js';
-import { clearToasts } from './support/app.js';
+import { clearToasts, drawerEntered } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
  * Series detail journeys on the Studio desk template (`REQ-series-014`, `REQ-series-ui-002..010`):
- * profile and field ownership, Edit series (multi-section editor: stays open clean), Rework plan
+ * profile and field ownership, Edit series (multi-section editor closes after save), Rework plan
  * (trigger dialog: closes with a page toast), the sidebar-active rule that replaced Breadcrumbs
  * (P2-R2), click-only explanations, and the shared quality oracles in every reachable state across
  * the pairwise contexts. Data comes from the real API of the isolation slot.
@@ -182,7 +182,7 @@ test('[REQ-series-ui-002.S1] [REQ-series-ui-002.S2] [REQ-series-ui-003.S3] [REQ-
   expect(Object.values(stored.fieldValues)).toContain('Cold open on a number');
 });
 
-test('[REQ-series-ui-004.S1] [REQ-series-ui-004.S2] [REQ-series-ui-010.S6] Edit series saves basics and fields, stays open clean with its ToastSlot, and confirms a dirty close', async ({
+test('[REQ-series-ui-004.S1] [REQ-series-ui-004.S2] [REQ-series-ui-010.S6] Edit series saves basics and fields, closes on success, and confirms a dirty close', async ({
   page,
   request,
 }) => {
@@ -201,8 +201,8 @@ test('[REQ-series-ui-004.S1] [REQ-series-ui-004.S2] [REQ-series-ui-010.S6] Edit 
 
   await byId(modal, UI.saveSeriesChangesButton).click();
   await expect(toastWith(page, 'Series saved')).toBeVisible();
-  await expect(modal).toBeVisible();
-  await expect(modal.getByText('No changes')).toBeVisible();
+  await expect(modal).toBeHidden();
+  await expect(byId(page, UI.editSeriesButton)).toBeFocused();
   await expectToastsClearOfDialog(page, 'Edit series saved');
   await expect(
     page.getByRole('heading', { level: 1, name: 'Detail Journey Renamed' }),
@@ -240,7 +240,7 @@ test('[REQ-series-ui-004.S6] Edit series edits series-level values only; episode
   await expect(byId(modal, UI.attributeValueInput('Episode hook'))).toHaveCount(0);
 });
 
-test('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is full-screen at 320 with no horizontal scrolling', async ({
+test('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is a bottom sheet at 320 with no horizontal scrolling', async ({
   browser,
   request,
 }) => {
@@ -253,6 +253,7 @@ test('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is full-screen a
     const page = session.page;
     await openSeriesDetail(page, channel.id, series.id, LONG_TITLE);
     await byId(page, UI.editSeriesButton).click();
+    await drawerEntered(editSeriesModal(page));
     const box = await editSeriesModal(page).boundingBox();
     expect(box).toMatchObject({ x: 0, width: VIEWPORTS.mobile320.width });
     const overflow = await page.evaluate(
@@ -828,10 +829,20 @@ test('[REQ-series-ui-004.S3] on a phone every Edit series field can be scrolled 
     await byId(page, UI.editSeriesButton).click();
     const modal = editSeriesModal(page);
     await expect(modal).toBeVisible();
-    const fullScreen = await modal.evaluate(
-      (el) => el.closest('[data-full-screen]')?.getAttribute('data-full-screen') ?? null,
-    );
-    expect(fullScreen, `at ${width}px: Edit series is full screen`).toBe('true');
+    await drawerEntered(modal);
+    const sheet = await modal.boundingBox();
+    expect(sheet!.x).toBeCloseTo(0, 0);
+    expect(sheet!.width).toBeCloseTo(width, 0);
+    expect(sheet!.y).toBeGreaterThan(0);
+    expect(sheet!.y + sheet!.height).toBeCloseTo(height, 0);
+
+    // The header's title and the footer's actions, measured before anything scrolls.
+    const title = modal.getByRole('heading', { name: UI.editSeriesModal.name });
+    const save = byId(modal, UI.saveSeriesChangesButton);
+    const titleAtRest = await title.boundingBox();
+    const saveAtRest = await save.boundingBox();
+    expect(titleAtRest, `at ${width}px: the header's title has a box`).not.toBeNull();
+    expect(saveAtRest, `at ${width}px: the footer's save action has a box`).not.toBeNull();
 
     // Keyboard only: `Tab` from the first control until the last field's own value cell holds focus,
     // which is the moment the form has to bring that field into view.
@@ -855,22 +866,23 @@ test('[REQ-series-ui-004.S3] on a phone every Edit series field can be scrolled 
       `at ${width}px: the focused last field is fully visible above the sticky footer`,
     ).toBeLessThanOrEqual(saveBox!.y + 1);
 
-    // The form is longer than the phone: it scrolled to the field, and only its own full-viewport
-    // layer scrolls — no nested scrollbar, and the page behind never moves.
-    const form = await page.evaluate((rootId) => {
-      const el = document.querySelector(`[data-testid="${rootId}"]`);
-      return el
-        ? { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollTop: el.scrollTop }
-        : null;
-    }, TID.modalViewportRoot);
-    expect(form, `at ${width}px: the editor's full-viewport layer exists`).not.toBeNull();
-    expect(form!.scrollHeight, `at ${width}px: the fields do not fit at rest`).toBeGreaterThan(
-      form!.clientHeight,
-    );
+    // The form is longer than the phone: the drawer's body scrolled to the field, the panel itself
+    // did not, and the header and footer stayed where they were.
+    const scroll = await modal.evaluate((panel) => {
+      const body = panel.lastElementChild!;
+      return {
+        body: { over: body.scrollHeight - body.clientHeight, top: body.scrollTop },
+        panel: { over: panel.scrollHeight - panel.clientHeight, top: panel.scrollTop },
+      };
+    });
+    expect(scroll.body.over, `at ${width}px: the fields do not fit at rest`).toBeGreaterThan(0);
     expect(
-      form!.scrollTop,
-      `at ${width}px: focusing the last field scrolled the form`,
+      scroll.body.top,
+      `at ${width}px: focusing the last field scrolled the body`,
     ).toBeGreaterThan(0);
+    expect(scroll.panel, `at ${width}px: the panel does not scroll`).toEqual({ over: 0, top: 0 });
+    expect(await title.boundingBox(), `at ${width}px: the header stays`).toEqual(titleAtRest);
+    expect(await save.boundingBox(), `at ${width}px: the footer stays`).toEqual(saveAtRest);
     await expectModalFooterVisible(page, `Edit series at ${width}px`);
     await expectNoInnerScrollbars(page, `Edit series at ${width}px`);
     expect(
@@ -960,11 +972,13 @@ for (const spec of PAIRWISE_CONTEXTS) {
 
       await byId(page, UI.editSeriesButton).click();
       await expect(editSeriesModal(page)).toBeVisible();
+      await drawerEntered(editSeriesModal(page));
       await expectAllStateOracles(page, spec, 'Edit series open');
       await page.keyboard.press('Escape');
       await expect(editSeriesModal(page)).toHaveCount(0);
 
       await byId(page, UI.reworkPlanButton).first().click();
+      await drawerEntered(reworkModal(page));
       await byId(reworkModal(page), UI.reworkNotesInput).fill('A note');
       await expectAllStateOracles(page, spec, 'Rework plan dirty');
       expect(session.errors).toEqual([]);

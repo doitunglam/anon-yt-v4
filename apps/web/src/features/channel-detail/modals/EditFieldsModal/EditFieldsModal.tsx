@@ -31,7 +31,7 @@ const SERIES_EPISODE_LEVELS: readonly FieldLevel[] = ['series', 'episode'];
 
 export type FieldsSaveAttempt = WriteAttempt & {
   channel?: ChannelDetail;
-  /** The definitions changed in another tab since this modal's base (`CONFLICT`). */
+  /** The definitions changed in another tab since this drawer's base (`CONFLICT`). */
   conflict?: boolean;
 };
 
@@ -45,7 +45,7 @@ export interface EditFieldsModalProps {
 }
 
 /**
- * Attribute-table modal for series and episode custom fields (`REQ-channel-034.S3`,
+ * Attribute-table drawer for series and episode custom fields (`REQ-channel-034.S3`,
  * `RULE-attribute-table`, `RULE-edit-in-modal`).
  */
 export function EditFieldsModal({
@@ -116,13 +116,15 @@ export function EditFieldsModal({
 
   const nicheLabel = channel.niche === 'finance' ? 'Finance' : 'Custom';
 
-  const resetDrafts = () => {
+  // Each opening starts from the channel; nothing resets while the drawer is still leaving.
+  useEffect(() => {
+    if (!opened) return;
     setRows(buildAttributeRows(channel, SERIES_EPISODE_LEVELS));
     setExpandedIds(new Set());
     setErrors({});
     setConfirmDiscard(false);
     setConflict(false);
-  };
+  }, [opened]);
 
   /** `Load latest fields`: re-read the channel, then re-apply the owner's drafts on top of it. */
   const loadLatest = async () => {
@@ -139,16 +141,11 @@ export function EditFieldsModal({
   };
 
   const requestClose = () => {
+    if (writePending) return;
     if (dirtyCount > 0) {
       setConfirmDiscard(true);
       return;
     }
-    setConfirmDiscard(false);
-    onClose();
-  };
-
-  const discardAndClose = () => {
-    resetDrafts();
     onClose();
   };
 
@@ -175,10 +172,8 @@ export function EditFieldsModal({
     if (plans.length === 0) return;
 
     const attempt = await onSaveFields(plans);
-    if (attempt.saved && attempt.channel) {
-      setRows(buildAttributeRows(attempt.channel, SERIES_EPISODE_LEVELS));
-      setErrors({});
-      setConflict(false);
+    if (attempt.saved) {
+      onClose();
       return;
     }
     if (attempt.conflict) {
@@ -200,6 +195,7 @@ export function EditFieldsModal({
       onClose={requestClose}
       title={UI.editSeriesEpisodeFieldsModal.name}
       closeLabel="Close series and episode fields"
+      size="xl"
     >
       <form
         className={EDITOR_FORM.form}
@@ -247,13 +243,7 @@ export function EditFieldsModal({
                 >
                   {UI.keepEditingButton.name}
                 </Button>
-                <Button
-                  type="button"
-                  variant="filled"
-                  color="red"
-                  onClick={discardAndClose}
-                  {...TOUCH}
-                >
+                <Button type="button" variant="filled" color="red" onClick={onClose} {...TOUCH}>
                   {UI.discardChangesButton.name}
                 </Button>
               </Group>

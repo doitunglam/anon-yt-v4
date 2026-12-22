@@ -3,12 +3,12 @@ import preview from '../../../../.storybook/preview';
 import { TID, UI } from '../../../shared/ui';
 import { createFakeChannelServer } from '../../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../../test/mock-api';
-import { isMobileViewport } from '../../../visual/viewport';
 import { ChannelDetailPage } from '../page/ChannelDetailPage';
+import { expectDrawerPlace, findOpenDrawer } from '../../../test/story-drawer';
 
 /**
  * UI & Visual layers (docs/testing-guide.md §6) for REQ-channel-026.S1, S3, S6 and
- * REQ-channel-034.S4: mobile-viewport overlay modals (`Add output`, `Edit channel`,
+ * REQ-channel-034.S4: mobile-viewport editor drawers (`Add output`, `Edit channel`,
  * `Series and episode fields`) and long unbroken channel name overflow checks on
  * `ChannelDetailPage`, using only predefined identities from `test-ids.ts`.
  */
@@ -44,8 +44,8 @@ export const LongChannelNameMobile = meta.story({
 });
 
 export const AddOutputModalMobile = meta.story({
-  name: '[REQ-channel-026.S3] Add output modal renders full-screen on mobile',
-  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  name: '[REQ-channel-026.S3] Add output drawer is a bottom sheet on mobile',
+  // A drawer is open at the end: the visual layer captures the viewport, not the page.
   tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
@@ -63,24 +63,17 @@ export const AddOutputModalMobile = meta.story({
       name: UI.addOutputButton.name,
     });
     await userEvent.click(addBtn);
+    const dialog = await findOpenDrawer(UI.addOutputModal);
     await waitFor(() => {
-      const dialog = screen.getByRole(UI.addOutputModal.role, { name: UI.addOutputModal.name });
       expect(dialog).toBeVisible();
-      const rect = dialog.getBoundingClientRect();
-      if (isMobileViewport()) {
-        expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
-        expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
-      } else {
-        expect(rect.width).toBeLessThan(window.innerWidth - 2);
-        expect(rect.height).toBeLessThan(window.innerHeight - 2);
-      }
+      expectDrawerPlace(dialog);
     });
   },
 });
 
 export const CustomFieldsModalMobile = meta.story({
-  name: '[REQ-channel-026.S3] [REQ-channel-034.S4] Series and episode fields modal renders full-screen and stacks on mobile',
-  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  name: '[REQ-channel-026.S3] [REQ-channel-034.S4] Series and episode fields drawer is a bottom sheet and stacks on mobile',
+  // A drawer is open at the end: the visual layer captures the viewport, not the page.
   tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
@@ -120,28 +113,19 @@ export const CustomFieldsModalMobile = meta.story({
       name: UI.editSeriesEpisodeFieldsButton.name,
     });
     await userEvent.click(editBtn);
+    const dialog = await findOpenDrawer(UI.editSeriesEpisodeFieldsModal);
     await waitFor(() => {
-      const dialog = screen.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
-        name: UI.editSeriesEpisodeFieldsModal.name,
-      });
       expect(dialog).toBeVisible();
       expect(within(dialog).getAllByTestId(TID.attributeRow).length).toBeGreaterThanOrEqual(2);
-      const rect = dialog.getBoundingClientRect();
-      if (isMobileViewport()) {
-        expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
-        expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
-      } else {
-        expect(rect.width).toBeLessThan(window.innerWidth - 2);
-        expect(rect.height).toBeLessThan(window.innerHeight - 2);
-      }
+      expectDrawerPlace(dialog);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
     });
   },
 });
 
 export const EditChannelModalMobile = meta.story({
-  name: '[REQ-channel-026.S3] [REQ-channel-034.S4] Edit channel attribute table modal renders full-screen and stacks on mobile',
-  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  name: '[REQ-channel-026.S3] [REQ-channel-034.S4] Edit channel attribute table drawer is a bottom sheet and stacks on mobile',
+  // A drawer is open at the end: the visual layer captures the viewport, not the page.
   tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
@@ -185,20 +169,11 @@ export const EditChannelModalMobile = meta.story({
       name: UI.editChannelButton.name,
     });
     await userEvent.click(editBtn);
+    const dialog = await findOpenDrawer(UI.editChannelModal);
     await waitFor(() => {
-      const dialog = screen.getByRole(UI.editChannelModal.role, {
-        name: UI.editChannelModal.name,
-      });
       expect(dialog).toBeVisible();
       expect(within(dialog).getAllByTestId(TID.attributeRow).length).toBeGreaterThanOrEqual(2);
-      const rect = dialog.getBoundingClientRect();
-      if (isMobileViewport()) {
-        expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
-        expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
-      } else {
-        expect(rect.width).toBeLessThan(window.innerWidth - 2);
-        expect(rect.height).toBeLessThan(window.innerHeight - 2);
-      }
+      expectDrawerPlace(dialog);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
     });
   },

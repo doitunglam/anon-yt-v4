@@ -14,6 +14,7 @@ import {
   stepPauseToggle,
   stepRow,
   toastContaining,
+  drawerEntered,
 } from './support/app.js';
 
 import {
@@ -511,13 +512,12 @@ test('[UIC-A6] [UIC-B4] [UIC-B7] [UIC-E3] [UIC-G5] [REQ-channel-032.S2] EditChan
   }
 });
 
-test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal keeps toasts clear of modal footer controls', async ({
+test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal closes the drawer and shows the saved result', async ({
   browser,
   channelsApi,
 }) => {
   await channelsApi.removeAll();
   const stress = await seedStressProfile(channelsApi);
-  const footerControls = [UI.cancelModalButton.name, UI.saveChannelChangesButton.name];
 
   for (const ctx of [findContext('CTX-10'), findContext('CTX-05')]) {
     const session = await openContextPage(browser, ctx);
@@ -536,21 +536,17 @@ test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal keeps toast
       });
       await saveBtn.scrollIntoViewIfNeeded();
       await saveBtn.click();
+      // DR8: a successful save closes the drawer and the page shows the saved result.
+      await expect(modal).toHaveCount(0);
       await expect(toastContaining(session.page, 'Channel saved')).toBeVisible();
+      await expect(
+        session.page.getByText(`Saved lean description in ${ctx.id}.`, { exact: true }),
+      ).toBeVisible();
 
-      const saveLabel = `${formatContext(ctx)} :: EditChannelModal open-saved footer clearance`;
-      await expectToastsClearOfDialog(session.page, saveLabel, {
-        onlyControlNames: footerControls,
-      });
-      if (ctx.id === 'CTX-10') {
-        await expectToastsClearOfDialog(session.page, `${saveLabel} (all controls)`);
-      }
+      const saveLabel = `${formatContext(ctx)} :: EditChannelModal saved`;
+      await expectToastsTopLeft(session.page, saveLabel);
       await expectLayersInViewport(session.page, saveLabel);
       await expectReflow(session.page, saveLabel);
-
-      await clearToasts(session.page);
-      await modal.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }).click();
-      await expect(modal).toHaveCount(0);
 
       expect(session.errors).toEqual([]);
     } finally {
@@ -559,14 +555,14 @@ test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal keeps toast
   }
 });
 
-test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScreen EditChannelModal and tall CustomFieldsModal', async ({
+test('[UIC-C4] [UIC-A6] Toasts stay clear of drawer controls on mobile Edit channel and desktop fields', async ({
   browser,
   channelsApi,
 }) => {
   await channelsApi.removeAll();
   const stress = await seedStressProfile(channelsApi);
 
-  // 1. Mobile 320x640 fullScreen EditChannelModal: toast must not cover Close edit channel.
+  // 1. Mobile 320x640 Edit channel: pending toast must not cover Close edit channel.
   const mobileCtx = findContext('CTX-03');
   const mobile = await openContextPage(browser, mobileCtx);
   try {
@@ -578,14 +574,29 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScree
         exact: true,
       })
       .fill('Mobile save description.');
-    await modal
-      .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
-      .click();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await mobile.page.route(`**/channels/${stress.channel.id}`, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await held;
+      return route.continue();
+    });
+    try {
+      await modal
+        .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+        .click();
+      await expect(toastContaining(mobile.page, 'Saving…')).toBeVisible();
+      await expectToastsClearOfDialog(
+        mobile.page,
+        `${formatContext(mobileCtx)} :: Edit channel pending toast`,
+      );
+    } finally {
+      release();
+    }
     await expect(toastContaining(mobile.page, 'Channel saved')).toBeVisible();
-    await expectToastsClearOfDialog(
-      mobile.page,
-      `${formatContext(mobileCtx)} :: fullScreen EditChannelModal saved toast`,
-    );
+    await expect(modal).toBeHidden();
   } finally {
     await mobile.close();
   }
@@ -604,18 +615,34 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScree
       name: UI.editSeriesEpisodeFieldsModal.name,
     });
     await expect(fieldsModal).toBeVisible();
+    await drawerEntered(fieldsModal);
     const coreThesisChip = UI.presetSuggestionChip('Core Thesis');
     await fieldsModal
       .getByRole(coreThesisChip.role, { name: new RegExp(`^${coreThesisChip.name}$`, 'i') })
       .click();
-    await fieldsModal
-      .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
-      .click();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await desktop.page.route(`**/channels/${stress.channel.id}/fields/*`, async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      await held;
+      return route.continue();
+    });
+    try {
+      await fieldsModal
+        .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
+        .click();
+      await expect(toastContaining(desktop.page, 'Saving fields…')).toBeVisible();
+      await expectToastsClearOfDialog(
+        desktop.page,
+        `${formatContext(desktopCtx)} :: Edit fields pending toast`,
+      );
+    } finally {
+      release();
+    }
     await expect(toastContaining(desktop.page, 'Fields saved')).toBeVisible();
-    await expectToastsClearOfDialog(
-      desktop.page,
-      `${formatContext(desktopCtx)} :: EditFieldsModal saved toast`,
-    );
+    await expect(fieldsModal).toBeHidden();
   } finally {
     await desktop.close();
   }
@@ -690,6 +717,7 @@ test('[UIC-A6] [UIC-A7] [UIC-B2] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-G4] [REQ-channe
         name: UI.addOutputModal.name,
       });
       await expect(addModal).toBeVisible();
+      await drawerEntered(addModal);
       await expect(session.page.getByRole(UI.tooltipPopup.role)).toHaveCount(0);
       await expectAllStateOracles(session.page, ctx, 'AddOutputModal open-empty', {
         checkCards: false,
@@ -720,6 +748,7 @@ test('[UIC-A6] [UIC-A7] [UIC-B2] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-G4] [REQ-channe
         name: UI.editSeriesEpisodeFieldsModal.name,
       });
       await expect(fieldsModal).toBeVisible();
+      await drawerEntered(fieldsModal);
       await expectAllStateOracles(session.page, ctx, 'EditFieldsModal open', {
         checkCards: false,
       });
@@ -879,6 +908,7 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: planGuideDrawer.name,
     });
     await expect(planDrawer).toBeVisible();
+    await drawerEntered(planDrawer);
     await expect
       .poll(async () => (await planDrawer.boundingBox())?.x ?? 9999, {
         message: 'plan guide drawer slides fully into view',
@@ -900,6 +930,7 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: UI.seriesEpisodeFieldsExplanationDrawer.name,
     });
     await expect(fieldsDrawer).toBeVisible();
+    await drawerEntered(fieldsDrawer);
     await expect
       .poll(async () => (await fieldsDrawer.boundingBox())?.x ?? 9999, {
         message: 'fields drawer slides fully into view',
@@ -935,6 +966,7 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: planGuideDrawer.name,
     });
     await expect(planDrawer).toBeVisible();
+    await drawerEntered(planDrawer);
     // The drawer slides in from the right: measure once it has fully settled inside the viewport.
     await expect
       .poll(
@@ -1176,6 +1208,7 @@ test('[UIC-E2] Tab and Shift+Tab focus walks stay below the sticky header and in
         name: UI.editSeriesEpisodeFieldsModal.name,
       });
       await expect(fieldsModal).toBeVisible();
+      await drawerEntered(fieldsModal);
       await expectFocusNotObscured(session.page, `${formatContext(ctx)} :: EditFieldsModal`);
       await session.page.keyboard.press('Escape');
       await expect(fieldsModal).toHaveCount(0);
@@ -1375,7 +1408,7 @@ test('[UIC-C4] a tall page-toast stack stays below the AppShell header and insid
   }
 });
 
-test('[UIC-C4] a toast raised inside an editor modal shows in the same top-left corner and the dialog stays clear of it', async ({
+test('[UIC-C4] saving in an editor drawer closes it and the success toast shows top-left', async ({
   browser,
   channelsApi,
 }) => {
@@ -1396,13 +1429,13 @@ test('[UIC-C4] a toast raised inside an editor modal shows in the same top-left 
     await modal
       .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
       .click();
-    const toast = session.page.getByTestId(TID.toastItem).last();
-    await expect(toast).toBeVisible();
 
-    // Same corner as a page toast, while the live region stays inside the dialog for assistive tech.
-    await expect(modal.getByTestId(TID.toastItem)).toHaveCount(1);
-    await expectToastsTopLeft(session.page, `${formatContext(ctx)} :: dialog toast`);
-    await expectToastsClearOfDialog(session.page, `${formatContext(ctx)} :: dialog toast`);
+    // DR8: the drawer is gone before anything is read, so a save still pending cannot pass.
+    await expect(modal).toHaveCount(0);
+    const toast = toastContaining(session.page, 'Channel saved');
+    await expect(toast).toHaveAttribute('data-status', 'success');
+    await expect(session.page.getByText('Band placement check.', { exact: true })).toBeVisible();
+    await expectToastsTopLeft(session.page, `${formatContext(ctx)} :: saved toast`);
 
     expect(session.errors).toEqual([]);
   } finally {
@@ -1622,6 +1655,7 @@ test('[UIC-D5] headings, dialog titles, and UI buttons use sentence case on /cha
       name: UI.newChannelModal.name,
     });
     await expect(newModal).toBeVisible();
+    await drawerEntered(newModal);
     await expectSentenceCase(session.page, `${formatContext(ctx)} :: NewChannelModal`);
     await session.page.keyboard.press('Escape');
     await expect(newModal).toHaveCount(0);
@@ -1645,6 +1679,7 @@ test('[UIC-D5] headings, dialog titles, and UI buttons use sentence case on /cha
       name: UI.addOutputModal.name,
     });
     await expect(addModal).toBeVisible();
+    await drawerEntered(addModal);
     await expectSentenceCase(session.page, `${formatContext(ctx)} :: AddOutputModal`, {
       ignoreTexts: [nominal.channel.name],
     });
@@ -1660,6 +1695,7 @@ test('[UIC-D5] headings, dialog titles, and UI buttons use sentence case on /cha
       name: UI.editSeriesEpisodeFieldsModal.name,
     });
     await expect(fieldsModal).toBeVisible();
+    await drawerEntered(fieldsModal);
     await expectSentenceCase(session.page, `${formatContext(ctx)} :: EditFieldsModal`, {
       ignoreTexts: [nominal.channel.name],
     });
@@ -2002,6 +2038,7 @@ test('[REQ-channel-036.S4] nothing renders under the 12.5px type floor on /chann
         name: UI.editSeriesEpisodeFieldsModal.name,
       });
       await expect(fieldsModal).toBeVisible();
+      await drawerEntered(fieldsModal);
       await expectMinFontSize(session.page, `${formatContext(ctx)} :: EditFieldsModal`);
       await session.page.keyboard.press('Escape');
       await expect(fieldsModal).toHaveCount(0);
@@ -3098,6 +3135,7 @@ test('[UIC-E2] AttributeTable + Add field focus ring inside EditChannelModal and
       name: UI.editSeriesEpisodeFieldsModal.name,
     });
     await expect(fieldsModal).toBeVisible();
+    await drawerEntered(fieldsModal);
     await expectFocusNotObscured(
       session.page,
       `${formatContext(ctx)} :: EditFieldsModal focus ring`,
@@ -3459,6 +3497,7 @@ test('[REQ-channel-034.S5][UIC-B2][UIC-B3] every resting attribute cell (Name, D
   // Channel mode: Description and Value are the owner's original bug cells (Name was fine).
   const channelModal = await openEditChannelModal(page);
   await expect(channelModal).toBeVisible();
+  await drawerEntered(channelModal);
   await expectAttributeLabelsReadable(page, 'channel attribute cells at rest');
   const descriptionCell = channelModal.getByRole(
     UI.attributeDescriptionInput('Long description field').role,
@@ -3512,6 +3551,7 @@ test('[REQ-channel-034.S5][UIC-B2][UIC-B3] every resting attribute cell (Name, D
     name: UI.editSeriesEpisodeFieldsModal.name,
   });
   await expect(fieldsModal).toBeVisible();
+  await drawerEntered(fieldsModal);
   await expectAttributeLabelsReadable(page, 'series/episode attribute cells at rest');
   const seriesCells = await restingCells('Series long description field');
   expect(seriesCells.length).toBeGreaterThanOrEqual(2);
@@ -3663,6 +3703,7 @@ test('[REQ-channel-035.S1][UIC-H4] production plan information has one drawer an
     name: planGuideDrawer.name,
   });
   await expect(drawer).toBeVisible();
+  await drawerEntered(drawer);
   // `D18`: five numbered guide sections, each explaining one part of the plan.
   await expect(drawer.getByRole('heading', { level: 4 })).toHaveCount(5);
   await expect(drawer.getByText('Pause between steps', { exact: true })).toBeVisible();

@@ -11,6 +11,7 @@ import {
   Textarea,
   TextInput,
   Title,
+  useMantineTheme,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import {
@@ -51,16 +52,15 @@ export interface EditSeriesModalProps {
  * `Edit series` (`REQ-series-ui-004`, P2-R5 multi-section entity editor).
  *
  * One `EditorModal` with `Basics` (title, topic and episode target) above the series-level field
- * values, full screen below `sm` (owned by `EditorModal`, `RULE-responsive`). The owner may edit both
+ * values, a bottom sheet below `sm` (owned by `EditorModal`, `RULE-responsive`). The owner may edit both
  * `owner` and `ai` fields, and an `ai` row keeps its Agent marker after the owner's write because the
  * value still comes from the agent (`.S4`). Episode-level definitions are not editable here; they
  * wait for Stage 4 (`.S6`).
  *
- * A save writes only what changed. The dialog stays open on the server's answer and settles into the
- * clean `No changes` state with `Series saved` in its own `ToastSlot` (P2-R5, `.S1`). A rejected field
- * write keeps both drafts in place and names the server's reason, with the basics the server accepted
- * reconciled behind it (`.S2`). Closing with a dirty draft confirms in place (`Discard changes` /
- * `Keep editing`) before anything is lost.
+ * A save writes only what changed and, once the server accepts it, closes the editor with
+ * `Series saved` on the page. A rejected field write keeps both drafts in place and names the
+ * server's reason, with the basics the server accepted reconciled behind it (`.S2`). Closing with a
+ * dirty draft confirms in place (`Discard changes` / `Keep editing`) before anything is lost.
  */
 export function EditSeriesModal({
   opened,
@@ -70,7 +70,8 @@ export function EditSeriesModal({
   onSave,
   onClose,
 }: EditSeriesModalProps): ReactNode {
-  const stacked = useMediaQuery('(max-width: 47.99em)');
+  const theme = useMantineTheme();
+  const stacked = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.01em))`);
   const [basics, setBasics] = useState<SeriesBasics>(() => seriesBasics(series));
   const [drafts, setDrafts] = useState<Record<string, string>>(() =>
     Object.fromEntries(seriesFieldRows(series).map((row) => [row.key, row.value])),
@@ -85,8 +86,6 @@ export function EditSeriesModal({
   /*
    * The server's answer lands in the draft without ever discarding the owner's typing:
    *
-   * - a confirmed save reconciles every row to the server's value (the dialog settles into
-   *   `No changes`, P2-R5);
    * - a partial save reconciles the basics the server accepted while a *dirty* field draft stays
    *   exactly as typed, and only a *clean* row follows the server
    *   (`REQ-series-ui-004.S2`: basics saved, fields refused);
@@ -114,6 +113,17 @@ export function EditSeriesModal({
     });
   }, [series]);
 
+  // Each opening starts clean from the series as it now is; nothing resets while the drawer is
+  // still leaving with its content.
+  useEffect(() => {
+    if (!opened) return;
+    setBasics(seriesBasics(series));
+    setDrafts(Object.fromEntries(seriesFieldRows(series).map((row) => [row.key, row.value])));
+    setExpandedKey(null);
+    setConfirmDiscard(false);
+    setError(null);
+  }, [opened]);
+
   // `Add value` from the profile header opens the dialog on that row: it is the row the trap focuses
   // on mount, and it is the one expanded row (its full value is what the owner came to edit).
   useEffect(() => {
@@ -137,16 +147,6 @@ export function EditSeriesModal({
       setConfirmDiscard(true);
       return;
     }
-    setConfirmDiscard(false);
-    setError(null);
-    onClose();
-  }
-
-  function discardAndClose(): void {
-    setBasics(seriesBasics(series));
-    setDrafts(Object.fromEntries(rows.map((row) => [row.key, row.value])));
-    setConfirmDiscard(false);
-    setError(null);
     onClose();
   }
 
@@ -155,7 +155,11 @@ export function EditSeriesModal({
     if (!titleValid || changes === 0 || writePending) return;
     setError(null);
     const attempt = await onSave({ basics, fieldDrafts: drafts });
-    if (!attempt.saved) setError(attempt.reason ?? 'Unexpected error');
+    if (!attempt.saved) {
+      setError(attempt.reason ?? 'Unexpected error');
+      return;
+    }
+    onClose();
   }
 
   return (
@@ -164,6 +168,7 @@ export function EditSeriesModal({
       onClose={requestClose}
       title={UI.editSeriesModal.name}
       closeLabel="Close edit series"
+      size="xl"
     >
       <form className={classes.form} onSubmit={(event) => void handleSubmit(event)}>
         <Stack gap="lg">
@@ -274,7 +279,7 @@ export function EditSeriesModal({
                   type="button"
                   variant="filled"
                   color="red"
-                  onClick={discardAndClose}
+                  onClick={onClose}
                   mih={{ base: 44, sm: 'auto' }}
                 >
                   {UI.discardChangesButton.name}

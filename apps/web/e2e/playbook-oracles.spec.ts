@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
+import { drawerEntered } from './support/app.js';
 import {
   VIEWPORTS,
   formatContext,
@@ -298,7 +299,7 @@ test.describe('Playbook UI quality oracles', () => {
     }
   });
 
-  test('[REQ-playbook-ui-007.S4] [REQ-playbook-ui-010.S4] [UIC-A6] [UIC-B2] [UIC-G5] Playbook modals render full-screen on mobile with sticky footer and zero inner scrollbars across viewports', async ({
+  test('[REQ-playbook-ui-007.S4] [REQ-playbook-ui-010.S4] [UIC-A6] [UIC-B2] [UIC-G5] Playbook drawers render as bottom sheets on mobile with pinned footer and body-only scroll across viewports', async ({
     browser,
     request,
   }) => {
@@ -326,11 +327,14 @@ test.describe('Playbook UI quality oracles', () => {
         await openSceneNeed.click();
         const sceneModal = byUi(opened.page, UI.sceneNeedModal);
         await expect(sceneModal).toBeVisible();
+        await drawerEntered(sceneModal);
         if (mobile) {
-          await expect(opened.page.getByTestId(TID.modalViewportRoot)).toHaveAttribute(
-            'data-full-screen',
-            'true',
-          );
+          const bounds = await sceneModal.boundingBox();
+          expect(bounds).not.toBeNull();
+          expect(bounds!.x).toBeCloseTo(0, 0);
+          expect(bounds!.width).toBeCloseTo(viewport.width, 0);
+          expect(bounds!.y).toBeGreaterThan(0);
+          expect(bounds!.y + bounds!.height).toBeCloseTo(viewport.height, 0);
         }
         await expectModalFooterVisible(opened.page, `${label} :: Test scene need`);
         await expectNoInnerScrollbars(opened.page, `${label} :: Test scene need`);
@@ -347,11 +351,14 @@ test.describe('Playbook UI quality oracles', () => {
         await byUi(opened.page, UI.reviseMoveButton).click();
         const reviseModal = byUi(opened.page, UI.reviseMoveModal);
         await expect(reviseModal).toBeVisible();
+        await drawerEntered(reviseModal);
         if (mobile) {
-          await expect(opened.page.getByTestId(TID.modalViewportRoot)).toHaveAttribute(
-            'data-full-screen',
-            'true',
-          );
+          const bounds = await reviseModal.boundingBox();
+          expect(bounds).not.toBeNull();
+          expect(bounds!.x).toBeCloseTo(0, 0);
+          expect(bounds!.width).toBeCloseTo(viewport.width, 0);
+          expect(bounds!.y).toBeGreaterThan(0);
+          expect(bounds!.y + bounds!.height).toBeCloseTo(viewport.height, 0);
         }
         await expectModalFooterVisible(opened.page, `${label} :: Revise move`);
         await expectNoInnerScrollbars(opened.page, `${label} :: Revise move`);
@@ -362,11 +369,14 @@ test.describe('Playbook UI quality oracles', () => {
         await byUi(opened.page, UI.addMoveUseButton).click();
         const useModal = byUi(opened.page, UI.addMoveUseModal);
         await expect(useModal).toBeVisible();
+        await drawerEntered(useModal);
         if (mobile) {
-          await expect(opened.page.getByTestId(TID.modalViewportRoot)).toHaveAttribute(
-            'data-full-screen',
-            'true',
-          );
+          const bounds = await useModal.boundingBox();
+          expect(bounds).not.toBeNull();
+          expect(bounds!.x).toBeCloseTo(0, 0);
+          expect(bounds!.width).toBeCloseTo(viewport.width, 0);
+          expect(bounds!.y).toBeGreaterThan(0);
+          expect(bounds!.y + bounds!.height).toBeCloseTo(viewport.height, 0);
         }
         await expectModalFooterVisible(opened.page, `${label} :: Add move use`);
         await expectNoInnerScrollbars(opened.page, `${label} :: Add move use`);

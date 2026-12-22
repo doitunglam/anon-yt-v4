@@ -99,6 +99,19 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
     return true;
   };
 
+  /**
+   * Whether a scroller between `el` and its container shows only part of it: it is on its way in or
+   * out of view, so its distance from the container's edge says nothing about its padding.
+   */
+  const isCutByFold = (el: Element, container: Element, rect: DOMRect): boolean => {
+    for (let port = el.parentElement; port && port !== container; port = port.parentElement) {
+      if (!/auto|scroll/.test(window.getComputedStyle(port).overflowY)) continue;
+      const view = port.getBoundingClientRect();
+      if (rect.top < view.top - 0.5 || rect.bottom > view.bottom + 0.5) return true;
+    }
+    return false;
+  };
+
   const radiiOf = (cs: CSSStyleDeclaration): [number, number, number, number] => [
     parsePx(cs.borderTopLeftRadius),
     parsePx(cs.borderTopRightRadius),
@@ -363,7 +376,7 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
             Math.abs(cRect.width - cRect.height) <= 2;
           if (isFullCircle) {
             const minPad = Math.min(padL, padR, padT, padB);
-            if (minPad < xsPx) {
+            if (minPad < xsPx && !isCutByFold(child.el, parent.el, cRect)) {
               problems.push(
                 `[radii:circle-padding] ${label}: full circle ${describe(child.el)} has ${minPad.toFixed(1)}px (< xs) padding inside ${describe(parent.el)}`,
               );

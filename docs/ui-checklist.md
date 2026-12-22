@@ -15,7 +15,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **A3** What the owner scans first is top and leading; detail sits one layer down (`Modal`, `Drawer`, `Tabs`, `Popover`, `Menu`).
 - [ ] **A4** Each row/card leads with what identifies it; status, counts, and actions trail.
 - [ ] **A5** Visual order matches DOM order (no CSS `order` or `flex-row-reverse` reshuffling).
-- [ ] **A6** ⛔ Main/overview cards fit a viewport (primary workspace ≤ 1.2); collapsed modal content fits with fade and Show all. Only the document and open modal viewport root may scroll; page behind stays fixed, desktop footer stays visible. (`auto: expectNoInnerScrollbars, expectModalFooterVisible`)
+- [ ] **A6** ⛔ Main/overview cards fit a viewport (primary workspace ≤ 1.2); drawer body scrolls while its header and footer remain visible; the page behind stays fixed. (`auto: expectNoInnerScrollbars, expectModalFooterVisible`)
 - [ ] **A7** ⛔ Use click/tap/Enter `(i)` Popovers for short and Drawers for long explanations; fade-clamp truncated values and long lists; no hover-open layer or duplicate explanation. Maximum depth two. (`manual: CH-A7`)
 
 ## B. Layout, Grouping & Responsive
@@ -78,7 +78,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **G2** ⛔ **Activity zone (`RULE-activity-zone`):** Live work (running/queued/waiting/failed with task name, step, recovery action linking `#production-plan`) renders directly under `EntityHeader`; when idle, the zone is **not rendered** (no `"Nothing in production"` placeholder). (`auto: activity-zone-visibility`)
 - [ ] **G3** ⛔ **Pipeline Timeline & DnD (`RULE-pipeline-steps`):** Ordered pipelines render as vertical Mantine `Timeline` (32px Phosphor `bullet` sharing step title line box, one `Pause for review` switch in each step's bottom gate row on a dashed-off / solid-yellow-on horizontal rule, no numbered `1. 2. 3.` list); pointer drag (`DotsSixVerticalIcon`), keyboard (`Space`/arrows), all reorder and persist via CAS, and errors/CONFLICT roll back to server order. (`auto: pipeline-timeline-dnd`)
 - [ ] **G4** **Type presets (`RULE-type-presets`):** Every entity type has a preset seeding configuration and custom fields on create; each attribute-table editor offers one-click preset suggestion chips under the table to add/restore missing preset keys without duplicates.
-- [ ] **G5** ⛔ **Edit in modal (`RULE-edit-in-modal`):** Entity properties and entity-level custom fields are read-only in the profile header (no inline edit zone on the page); `Edit <entity>` (or `Add value`) opens a `Modal` (`fullScreen` below `sm`), and closing with a dirty draft confirms in place (`Discard changes` / `Keep editing`). (`auto: edit-in-modal`)
+- [ ] **G5** ⛔ **Edit in modal (`RULE-edit-in-modal`):** Entity properties and entity-level custom fields are read-only in the profile header (no inline edit zone on the page); `Edit <entity>` (or `Add value`) opens a responsive `Drawer`, and closing with a dirty draft confirms in place (`Discard changes` / `Keep editing`). (`auto: edit-in-modal`)
 
 ## H. Taste, Alignment, Explanation & Token Forms (`docs/ui-guide.md` §12)
 
@@ -90,7 +90,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **H6** Attribute tables have one-line equal-height cells at rest (ellipsis only on overflow, no fade, no expand control); clicking a row (including any read-only part at rest) expands it into edit mode with top-aligned cells and a press inside the editing row keeps it open (`RULE-inside-press-keeps-open`); drag grip, inline Duplicate/Remove icons, preset chips and mobile stacking. Edit checks as rows with drag, a trash icon and Add check.
 
 - [ ] **H7** ⛔ **Row rhythm (`RULE-row-rhythm`):** Repeated rows have equal height at rest (±1px), one centred line box, single-line layout at ≥320px, equal token-based sibling gaps and a shared line-height token; controls never grow rows. Check all reachable states at 320/375/768/1440 in light and dark. (`auto: expectRowRhythm`)
-- [ ] **H8** ⛔ **No touching or mismatched radii (`RULE-no-touching-radii`):** Visible rounded surfaces at rest keep at least `xs` spacing or join seamlessly with square inner corners (subtle `IconAction`s with no surface at rest are exempt below `sm` and use `gap="xs"` from `sm` up); nested rounded surfaces use concentric radii (`max(0, outer − padding)`) or matching flush corners (full circles are exempt from concentricity and keep `≥ xs` padding from the container edge); edge-flush surfaces (e.g. phone full-screen modals, drawers) use square corners on flush sides; no value is double-framed. (`auto: expectNoTouchingRadii`)
+- [ ] **H8** ⛔ **No touching or mismatched radii (`RULE-no-touching-radii`):** Visible rounded surfaces at rest keep at least `xs` spacing or join seamlessly with square inner corners (subtle `IconAction`s with no surface at rest are exempt below `sm` and use `gap="xs"` from `sm` up); nested rounded surfaces use concentric radii (`max(0, outer − padding)`) or matching flush corners (full circles are exempt from concentricity and keep `≥ xs` padding from the container edge); edge-flush surfaces (e.g. drawer flush sides) use square corners on flush sides; no value is double-framed. (`auto: expectNoTouchingRadii`)
 
 ## Manual Charters
 
@@ -165,3 +165,9 @@ Reviewer exploratory charters for every `manual:` ⛔ item above (template in [d
 - **Failed:** `<item IDs>` → ranked findings table
 - **Not verified:** `<item IDs and why>`
 - **Verdict:** `Block` while any ⛔ or `HIGH` item fails, else `Approve`
+
+### Drawer review (DR1–DR10, 2026-12-22)
+
+- [ ] Verify right-edge full-height drawers from `sm`, bottom sheets below `sm`, `md`/`xl` sizing, visible header/footer, scrollable body, safe area and 320px reflow.
+- [ ] Verify entrance/exit motion and overlay fade, reduced motion, first-frame focus/Tab/Escape, rapid close/reopen, clean and dirty dismissal, saving lock, success close and failure draft retention.
+- [ ] Verify toast text and close button remain visible at 320, 375, 768, 1024 and 1440 in both schemes, including a toast raised inside the drawer.

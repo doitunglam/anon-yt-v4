@@ -61,14 +61,17 @@ pnpm infra:down   # stop aio-local Docker Compose containers
 ## CI (GitHub Actions)
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on every push
-to `develop` or `feature/**`, as two jobs that both gate a merge:
+to `develop` or `main`. The merge gate is `verify` plus
+`e2e (API + Playwright + Storybook + BackstopJS)`:
 
-| Job      | Runs                                                                                                                    | Artifacts on failure                                                 |
-| -------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `verify` | `pnpm verify` (typecheck, lint, script/structure/spec/lock gates, UT, IT)                                               | —                                                                    |
-| `e2e`    | Chromium install, then `pnpm verify:e2e` (API e2e → Playwright → Storybook → BackstopJS in the BackstopJS Docker image) | Playwright report + traces, BackstopJS `html_report` and `ci_report` |
+| Job                                               | Runs                                                                                                    | Artifacts on failure                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `verify`                                          | `pnpm verify` (typecheck, lint, script/structure/spec/lock gates, UT, IT)                               | —                                         |
+| `e2e API and Playwright (shard 1–3)`              | One third of Playwright per runner (`--shard`, `fail-fast: false`); shard 1 also runs the API e2e layer | Playwright report + traces, one per shard |
+| `e2e Storybook and BackstopJS`                    | Storybook tests, then BackstopJS in the BackstopJS Docker image                                         | BackstopJS `html_report` and `ci_report`  |
+| `e2e (API + Playwright + Storybook + BackstopJS)` | Nothing of its own: passes only if every job above it in the e2e layer passed, and links the reports    | —                                         |
 
-Both jobs run Postgres 17 and Redis 7 as service containers on the same ports as `.env.example`
+The test jobs run Postgres 17 and Redis 7 as service containers on the same ports as `.env.example`
 (`15432`, `16379`) with `DATABASE_URL` / `REDIS_URL` set for CI (`REDIS_URL` uses Redis db `8`), create
 the `langgraph` schema (`docker/postgres/init.sql`) and run `pnpm db:migrate` before the gate. Node
 comes from `.nvmrc` through `actions/setup-node` with the pnpm store cache; pnpm itself comes from the

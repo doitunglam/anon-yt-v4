@@ -60,6 +60,19 @@ const FIXTURE_PAGE = `<!doctype html><html><body style="margin:0;padding:24px;fo
   <section aria-label="bad-nested-flush" style="border:1px solid #ccc;border-radius:14px;background:#fff">
     <div style="padding:12px;background:#e2e8f0;border-radius:0px">Unclipped square header</div>
   </section>
+  <section aria-label="clean-scrolled-circle" style="margin:16px;border:1px solid #ccc;border-radius:14px;background:#fff">
+    <div style="height:60px;overflow-y:auto;padding:0 16px">
+      <div style="height:44px"></div>
+      <div style="width:28px;height:28px;border-radius:14px;background:#e2e8f0"></div>
+      <div style="height:44px"></div>
+    </div>
+  </section>
+  <section aria-label="bad-scroller-circle" style="margin:16px;border:1px solid #ccc;border-radius:14px;background:#fff">
+    <div style="height:60px;overflow-y:auto">
+      <div style="width:28px;height:28px;border-radius:14px;background:#e2e8f0"></div>
+      <div style="height:80px"></div>
+    </div>
+  </section>
   <div role="dialog" aria-label="bad-fullscreen" style="position:fixed;inset:0;border-radius:18px;background:#fff;padding:16px">
     Fullscreen overlay with rounded corners
   </div>
@@ -78,7 +91,10 @@ async function setContext(
     )
     .toBe(scheme);
   await page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
   );
 }
 
@@ -125,6 +141,17 @@ test.describe('corner radii and spacing oracle', () => {
         scope: page.getByRole('region', { name: 'bad-nested-flush' }),
       }),
     ).rejects.toThrow('[radii:nested-flush]');
+
+    // A circle cut by a scroll fold is only half scrolled into view; one at rest against the frame
+    // inside a scroller is still a defect.
+    await expectNoTouchingRadii(page, 'clean-scrolled-circle', {
+      scope: page.getByRole('region', { name: 'clean-scrolled-circle' }),
+    });
+    await expect(
+      expectNoTouchingRadii(page, 'bad-scroller-circle', {
+        scope: page.getByRole('region', { name: 'bad-scroller-circle' }),
+      }),
+    ).rejects.toThrow('[radii:circle-padding]');
 
     await expect(
       expectNoTouchingRadii(page, 'bad-fullscreen', {
@@ -185,7 +212,10 @@ test.describe('corner radii and spacing oracle', () => {
     await setContext(page, VIEWPORTS[2], 'light');
     await expandStep(page, 'Script', 0);
     const scriptStep = stepRow(page, 'script');
-    await scriptStep.getByRole('button', { name: /^Edit brief and checks/i }).first().click();
+    await scriptStep
+      .getByRole('button', { name: /^Edit brief and checks/i })
+      .first()
+      .click();
     const checksDialog = page.getByRole('dialog');
     await expect(checksDialog).toBeVisible();
     await expectNoTouchingRadii(page, 'edit-checks-modal 1440x900 light', { scope: checksDialog });
@@ -212,10 +242,7 @@ test.describe('corner radii and spacing oracle', () => {
     ).toBeVisible();
     for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
       await setContext(page, viewport, 'light');
-      await expectNoTouchingRadii(
-        page,
-        `channels-list ${viewport.width}x${viewport.height} light`,
-      );
+      await expectNoTouchingRadii(page, `channels-list ${viewport.width}x${viewport.height} light`);
     }
   });
 

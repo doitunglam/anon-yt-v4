@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   DEFAULT_THEME,
   Drawer,
   InputBase,
@@ -350,6 +351,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 const BADGE_FLOOR_SIZES = new Set<unknown>([undefined, 'xs', 'sm', 'md']);
 
 export const theme: MantineThemeOverride = createTheme({
+  respectReducedMotion: true,
   primaryColor: 'cobalt',
   black: GRAPHITE,
   cursorType: 'pointer',
@@ -409,7 +411,9 @@ export const theme: MantineThemeOverride = createTheme({
     Button: Button.extend({
       // A disabled button keeps a visible surface and border in both schemes instead of blending
       // into the card behind it (`theme.module.css`; the label is held to AA on that surface).
-      classNames: { root: `${themeClasses.disabledSurface} ${themeClasses.noTransition}` },
+      classNames: {
+        root: `${themeClasses.disabledSurface} ${themeClasses.noTransition} ${themeClasses.touchButton}`,
+      },
       defaultProps: {
         size: 'sm',
         radius: 'xs',
@@ -438,7 +442,7 @@ export const theme: MantineThemeOverride = createTheme({
       },
     }),
     TextInput: TextInput.extend({
-      classNames: { input: themeClasses.noTransition },
+      classNames: { input: `${themeClasses.noTransition} ${themeClasses.touchInput}` },
       defaultProps: {
         size: 'sm',
         radius: 'sm',
@@ -452,31 +456,40 @@ export const theme: MantineThemeOverride = createTheme({
       },
     }),
     Select: Select.extend({
-      classNames: { input: themeClasses.noTransition },
+      classNames: { input: `${themeClasses.noTransition} ${themeClasses.touchInput}` },
       defaultProps: {
         size: 'sm',
         radius: 'sm',
       },
     }),
     NativeSelect: NativeSelect.extend({
-      classNames: { input: themeClasses.noTransition },
+      classNames: { input: `${themeClasses.noTransition} ${themeClasses.touchInput}` },
       defaultProps: {
         size: 'sm',
         radius: 'sm',
       },
     }),
     NumberInput: NumberInput.extend({
-      classNames: { input: themeClasses.noTransition },
+      classNames: {
+        input: `${themeClasses.noTransition} ${themeClasses.touchInput}`,
+        controls: themeClasses.desktopOnlyControls,
+      },
       defaultProps: {
         size: 'sm',
         radius: 'sm',
       },
     }),
     InputBase: InputBase.extend({
-      classNames: { input: themeClasses.noTransition },
+      classNames: { input: `${themeClasses.noTransition} ${themeClasses.touchInput}` },
       defaultProps: {
         size: 'sm',
         radius: 'sm',
+      },
+    }),
+    Checkbox: Checkbox.extend({
+      classNames: {
+        body: themeClasses.touchCheckboxBody,
+        label: themeClasses.touchCheckboxLabel,
       },
     }),
     Badge: Badge.extend({

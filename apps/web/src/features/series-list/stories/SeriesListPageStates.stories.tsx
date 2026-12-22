@@ -4,6 +4,7 @@ import preview from '../../../../.storybook/preview';
 import { UI } from '../../../shared/ui';
 import { createMockApiClient, makeDefaultSeriesSummary } from '../../../test/mock-api';
 import { SeriesListPage } from '../page/SeriesListPage';
+import { expectDrawerGone } from '../../../test/story-drawer';
 
 /**
  * Page-level visual states of the Series list (`docs/testing-guide.md` §6: page stories live in the
@@ -69,7 +70,7 @@ export const Created = meta.story({
     });
     await userEvent.type(within(dialog).getByLabelText(/Series title/i), 'Hidden Balance Sheets');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create series' }));
-    await expect(within(document.body).queryByRole('dialog', { name: 'New series' })).toBeNull();
+    await expectDrawerGone(UI.newSeriesModal);
     const toast = await within(document.body).findByText('Series created');
     await expect(toast).toBeVisible();
     // The success is the one concise `<Thing> created` sentence: no count the owner did not ask for.

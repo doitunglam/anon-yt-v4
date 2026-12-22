@@ -1,5 +1,4 @@
 diff --git a/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.tsx b/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.tsx
-index 7e72fd3..c091fd2 100644
 --- a/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.tsx
 +++ b/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.tsx
 @@ -37,7 +37,7 @@ function SlotRow({ slot }: { slot: MoveSlot }): ReactNode {
@@ -12,15 +11,14 @@ index 7e72fd3..c091fd2 100644
        </Code>
        <Text component="span" size="sm" c="dimmed" truncate="end">
 diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
-index de592fc..47a9355 100644
 --- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
 +++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
-@@ -52,7 +52,7 @@ export function EditorModal({
-     <Modal.Root
+@@ -55,7 +55,7 @@ export function EditorModal({
+     <Drawer.Root
        opened={opened}
        onClose={onClose}
--      fullScreen={fullScreen ?? mobile}
-+      fullScreen={false}
-       size={size}
-       centered
+-      position={mobile ? 'bottom' : 'right'}
++      position="right"
+       size={mobile ? 'auto' : size}
        closeOnEscape
+       returnFocus={returnFocus}

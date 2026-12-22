@@ -96,17 +96,3 @@
    */
   scroll-padding-bottom: var(--mantine-spacing-sm);
 }
-
-/**
- * The same reservation inside an open editor `Modal` (ui-checklist E2, C4).
- *
- * `Modal.Content` is the dialog's scroll container and its header is `position: sticky; top: 0`
- * inside it, so a focused control parked at `scrollPaddingTop` would land under that header exactly
- * the way the page parks it under the app shell's. Mantine exposes no variable for the header's own
- * height, so the reservation restates the header `EditorModal` renders: its title's line box plus
- * the padding `--mb-padding` on both sides (Mantine's 76px header at the default type scale), which
- * is the same value the modal's own `min-height: calc(3.75rem * var(--mantine-scale))` floors.
- */
-:global([data-modal-content]) {
-  scroll-padding-top: calc(4.75rem * var(--mantine-scale) + var(--mantine-spacing-sm));
-}
