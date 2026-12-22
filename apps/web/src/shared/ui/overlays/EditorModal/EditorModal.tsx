@@ -52,7 +52,7 @@ export function EditorModal({
       onEnterTransitionEnd={() => setEntered(true)}
       classNames={{ content: classes.content }}
     >
-      <Drawer.Overlay />
+      <Drawer.Overlay data-testid={TID.drawerOverlay} />
       <Drawer.Content data-testid={TID.modalViewportRoot}>
         <Drawer.Header>
           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">

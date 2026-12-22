@@ -172,6 +172,7 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
           onClose={closeLayer}
           title={drawerTitle ?? label}
           position={mobile ? 'bottom' : 'right'}
+          overlayProps={{ fixed: true, ...{ 'data-testid': TID.drawerOverlay } }}
           closeButtonProps={{
             'aria-label': UI.closeExplanationButton.name,
             mih: { base: 44, sm: 28 },
