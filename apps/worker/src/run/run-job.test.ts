@@ -3,13 +3,8 @@ import { INTERRUPT } from '@aio/domain-agent';
 import type { Job } from 'bullmq';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEventInput } from './event-store.js';
-import {
-  isResumeJob,
-  runResumeJob,
-  runStartJob,
-  type RunJobDeps,
-  type WorkerRunGraph,
-} from './run-job.js';
+import { isResumeJob, runResumeJob, runStartJob } from './run-job.js';
+import type { RunJobDeps, WorkerRunGraph } from './run-job-types.js';
 
 /**
  * In-memory doubles for one worker job run (docs/testing-guide.md §8): the event store
@@ -33,7 +28,7 @@ function createHarness(
       (async () => ({ finalOutput: 'done', outcome: 'completed' }) as unknown as AgentState),
   );
   const graph: WorkerRunGraph = { invoke };
-  const graphFactory = vi.fn(() => graph);
+  const graphFactory = vi.fn<RunJobDeps['graphFactory']>(() => graph);
   const unsubscribeCancel = vi.fn(async () => {});
   const eventStore = {
     ensureRunRow: vi.fn(async () => {}),

@@ -16,7 +16,7 @@
     "prepare": "simple-git-hooks",
     "hooks:install": "simple-git-hooks",
     "build": "turbo run build",
-    "typecheck": "turbo run typecheck",
+    "typecheck": "turbo run typecheck && tsc --noEmit -p tsconfig.json",
     "test": "turbo run test",
     "test:e2e:api": "pnpm build:packages && pnpm --filter @aio/api test:e2e",
     "test:storybook": "pnpm build:packages && pnpm --filter @aio/web test:storybook",

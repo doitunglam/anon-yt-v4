@@ -1,9 +1,16 @@
 {
+  "//": "Editor and typecheck project: every TypeScript file in the package, tests included. The emitted build uses tsconfig.build.json. The five excluded files are locked tests (tests.lock) with known type errors (fixtures and typed doubles that drifted from the port types); remove each exclude once the lock owner fixes it.",
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "dist"
+    "rootDir": ".",
+    "noEmit": true
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "src/testing/**"]
+  "include": ["src/**/*.ts", "scripts/**/*.ts"],
+  "exclude": [
+    "src/assistant-turn-tools.pg.test.ts",
+    "src/episode-production-handler.scenarios.test.ts",
+    "src/episode-production-store.concurrency.pg.test.ts",
+    "src/playbook-move-handler.test.ts",
+    "src/series-plan/series-plan.delivery.pg.test.ts"
+  ]
 }
