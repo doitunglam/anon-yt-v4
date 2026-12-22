@@ -21,7 +21,8 @@
     "OTEL_EXPORTER_OTLP_ENDPOINT",
     "OTEL_SDK_DISABLED",
     "OTEL_SERVICE_NAME",
-    "LOG_LEVEL"
+    "LOG_LEVEL",
+    "TEST_MAX_WORKERS"
   ],
   "tasks": {
     "build": {
