@@ -99,7 +99,7 @@ function presetFieldsOf(
  * The niche's custom-field preset, compared with what the channel shows (`REQ-channel-031`).
  *
  * The presets endpoint is the page's own read, so this hook shares one
- * request with the detail page instead of fetching the same metadata twice. The modal's content
+ * request with the detail page instead of fetching the same metadata twice. The drawer's content
  * mounts when it opens, so `load` reads the presets on demand: a click that arrives before the
  * query settles still adds the right definitions, while `Add preset fields` disables itself only
  * once the presets are known and nothing is missing.

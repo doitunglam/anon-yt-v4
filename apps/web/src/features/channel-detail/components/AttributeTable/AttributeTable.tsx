@@ -81,7 +81,7 @@ const FieldAttributeTable = memo(function FieldAttributeTable({
    *
    * Focusing a row's field switches that row to edit mode, which grows it and shifts everything
    * below it — the browser already scrolled for the pre-expansion position, so a `Tab` or
-   * `Shift+Tab` stop could end up under the sticky modal header or past the viewport edge. This
+   * `Shift+Tab` stop could end up under the sticky drawer header or past the viewport edge. This
    * runs after that layout change and re-anchors the active control to the nearest edge (ui-
    * checklist E2, WCAG 2.2 SC 2.4.11: focus not obscured).
    */

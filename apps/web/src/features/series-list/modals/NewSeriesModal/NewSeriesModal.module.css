@@ -6,7 +6,7 @@
  * 1. **The 44px touch floor below `sm`.** A Mantine `TextInput`/`NumberInput` control is 36px at
  *    its default size, which is under the phone floor; the rule lives on the control element (the
  *    input), not the field root, so `mih` alone would miss it (`RULE-responsive`, ui-checklist B7).
- * 2. **A focus scroll margin**, so a keyboard `Tab` never parks a field under the sticky modal
+ * 2. **A focus scroll margin**, so a keyboard `Tab` never parks a field under the sticky drawer
  *    header or past the viewport edge (ui-checklist E2).
  *
  * The dialog sets `name` on every field, so the rule targets the control without a per-field class

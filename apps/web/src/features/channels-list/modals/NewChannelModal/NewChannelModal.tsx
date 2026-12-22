@@ -10,7 +10,7 @@ import { UI } from '../../../../shared/ui';
 import { useActionToast } from '../../../../shared/ui';
 import classes from './NewChannelModal.module.css';
 
-/** The two niches the creation modal offers (`REQ-channel-037` M3, `studio-desk.html`). */
+/** The two niches the creation drawer offers (`REQ-channel-037` M3, `studio-desk.html`). */
 const NICHE_OPTIONS: ReadonlyArray<{
   value: NicheId;
   label: string;

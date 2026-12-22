@@ -89,7 +89,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
 
   const rememberEditOpener = useReturnToOpener(editChannelOpen, UI.editChannelButton.name);
 
-  // Close the edit modals when the channel changes (REQ-channel-019.S2).
+  // Close the edit drawers when the channel changes (REQ-channel-019.S2).
   const prevChannelIdRef = useRef(channelId);
   useEffect(() => {
     if (prevChannelIdRef.current !== channelId) {

@@ -51,7 +51,7 @@ export interface EditSeriesModalProps {
  * `Edit series` (`REQ-series-ui-004`, P2-R5 multi-section entity editor).
  *
  * One `EditorModal` with `Basics` (title, topic and episode target) above the series-level field
- * values, full screen below `sm` (owned by `EditorModal`, `RULE-responsive`). The owner may edit both
+ * values, a bottom sheet below `sm` (owned by `EditorModal`, `RULE-responsive`). The owner may edit both
  * `owner` and `ai` fields, and an `ai` row keeps its Agent marker after the owner's write because the
  * value still comes from the agent (`.S4`). Episode-level definitions are not editable here; they
  * wait for Stage 4 (`.S6`).

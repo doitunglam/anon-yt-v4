@@ -70,7 +70,7 @@ const EMPTY_OUTPUT: NewOutputValues = {
  *
  * The form is `@mantine/form` in uncontrolled mode (`RULE-mantine-full`): one `useForm` holds the
  * draft, validates it before a write starts, and `getInputProps`/`form.key` wire every input, so
- * the modal keeps one draft per field without a `useState` per input. A kind that belongs to a
+ * the drawer keeps one draft per field without a `useState` per input. A kind that belongs to a
  * fixed step locks the step select to that step, so the plan can never hold a `series-plan` outside
  * the topic step. The close control is an
  * `IconAction`, so this icon-only button names itself on hover and on keyboard focus like every
@@ -93,7 +93,7 @@ export function AddOutputModal({
   });
 
   // The kind decides both the step lock and the submit gate, so both are watched: an uncontrolled
-  // input does not rerender the modal while the owner types.
+  // input does not rerender the drawer while the owner types.
   const kind = form.useWatchValue('kind') ?? EMPTY_OUTPUT.kind;
   const name = form.useWatchValue('name') ?? EMPTY_OUTPUT.name;
 

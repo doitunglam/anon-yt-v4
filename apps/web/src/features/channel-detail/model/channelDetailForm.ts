@@ -335,7 +335,7 @@ export function undoRemoveAttributeRow(
   return rows.map((r) => (r.id === rowId ? { ...r, removed: false } : r));
 }
 
-/** Ensures a newly focused control inside a scrollable modal clears sticky headers and edges. */
+/** Ensures a newly focused control inside a scrollable drawer clears sticky headers and edges. */
 export function keepFocusedInView(target: EventTarget | null): void {
   if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return;
   target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });

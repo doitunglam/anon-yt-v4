@@ -31,7 +31,7 @@ const SERIES_EPISODE_LEVELS: readonly FieldLevel[] = ['series', 'episode'];
 
 export type FieldsSaveAttempt = WriteAttempt & {
   channel?: ChannelDetail;
-  /** The definitions changed in another tab since this modal's base (`CONFLICT`). */
+  /** The definitions changed in another tab since this drawer's base (`CONFLICT`). */
   conflict?: boolean;
 };
 
@@ -45,7 +45,7 @@ export interface EditFieldsModalProps {
 }
 
 /**
- * Attribute-table modal for series and episode custom fields (`REQ-channel-034.S3`,
+ * Attribute-table drawer for series and episode custom fields (`REQ-channel-034.S3`,
  * `RULE-attribute-table`, `RULE-edit-in-modal`).
  */
 export function EditFieldsModal({

@@ -1,16 +1,16 @@
 /**
- * The editor form chrome shared by every channel-detail editor `Modal`
+ * The editor form chrome shared by every channel-detail editor drawer
  * (`RULE-edit-in-modal`, `RULE-attribute-table`, ui-checklist E2).
  *
  * Three units render a form inside the shared `EditorModal` — `Edit channel`, `Edit fields` and
  * `Add output` — and all three need the same two things from CSS: a focus scroll margin that keeps
- * a `Tab` from hiding a control under the sticky modal header or past the viewport edge, and the
+ * a `Tab` from hiding a control under the sticky drawer header or past the viewport edge, and the
  * unsaved-changes band's cobalt dot beside a tabular count. They live here, in the one unit the
- * modals share, instead of in a loose stylesheet at group level.
+ * drawers share, instead of in a loose stylesheet at group level.
  */
 
 /**
- * Every focusable control inside an editor form keeps a scroll margin that clears the sticky modal
+ * Every focusable control inside an editor form keeps a scroll margin that clears the sticky drawer
  * header and the bottom viewport edge, so keyboard `Tab` navigation never hides the focused control
  * (ui-checklist E2).
  */

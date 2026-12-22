@@ -33,7 +33,7 @@ export interface EditChannelModalProps {
   /** Optional channel field key to focus inside `Channel fields` when opening via `Add value`. */
   focusFieldKey?: string | null;
   onFocusFieldHandled?: () => void;
-  /** Closes the Modal for real: no draft is left to discard. */
+  /** Closes the drawer for real: no draft is left to discard. */
   onClose: () => void;
 }
 
