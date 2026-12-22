@@ -49,7 +49,7 @@ import { expect, test } from './support/fixtures.js';
 
 /**
  * Series detail journeys on the Studio desk template (`REQ-series-014`, `REQ-series-ui-002..010`):
- * profile and field ownership, Edit series (multi-section editor: stays open clean), Rework plan
+ * profile and field ownership, Edit series (multi-section editor closes after save), Rework plan
  * (trigger dialog: closes with a page toast), the sidebar-active rule that replaced Breadcrumbs
  * (P2-R2), click-only explanations, and the shared quality oracles in every reachable state across
  * the pairwise contexts. Data comes from the real API of the isolation slot.
@@ -182,7 +182,7 @@ test('[REQ-series-ui-002.S1] [REQ-series-ui-002.S2] [REQ-series-ui-003.S3] [REQ-
   expect(Object.values(stored.fieldValues)).toContain('Cold open on a number');
 });
 
-test('[REQ-series-ui-004.S1] [REQ-series-ui-004.S2] [REQ-series-ui-010.S6] Edit series saves basics and fields, stays open clean with its ToastSlot, and confirms a dirty close', async ({
+test('[REQ-series-ui-004.S1] [REQ-series-ui-004.S2] [REQ-series-ui-010.S6] Edit series saves basics and fields, closes on success, and confirms a dirty close', async ({
   page,
   request,
 }) => {
@@ -201,8 +201,8 @@ test('[REQ-series-ui-004.S1] [REQ-series-ui-004.S2] [REQ-series-ui-010.S6] Edit 
 
   await byId(modal, UI.saveSeriesChangesButton).click();
   await expect(toastWith(page, 'Series saved')).toBeVisible();
-  await expect(modal).toBeVisible();
-  await expect(modal.getByText('No changes')).toBeVisible();
+  await expect(modal).toBeHidden();
+  await expect(byId(page, UI.editSeriesButton)).toBeFocused();
   await expectToastsClearOfDialog(page, 'Edit series saved');
   await expect(
     page.getByRole('heading', { level: 1, name: 'Detail Journey Renamed' }),
@@ -240,7 +240,7 @@ test('[REQ-series-ui-004.S6] Edit series edits series-level values only; episode
   await expect(byId(modal, UI.attributeValueInput('Episode hook'))).toHaveCount(0);
 });
 
-test('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is full-screen at 320 with no horizontal scrolling', async ({
+test('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is a bottom sheet at 320 with no horizontal scrolling', async ({
   browser,
   request,
 }) => {
@@ -828,10 +828,11 @@ test('[REQ-series-ui-004.S3] on a phone every Edit series field can be scrolled 
     await byId(page, UI.editSeriesButton).click();
     const modal = editSeriesModal(page);
     await expect(modal).toBeVisible();
-    const fullScreen = await modal.evaluate(
-      (el) => el.closest('[data-full-screen]')?.getAttribute('data-full-screen') ?? null,
-    );
-    expect(fullScreen, `at ${width}px: Edit series is full screen`).toBe('true');
+    const sheet = await modal.boundingBox();
+    expect(sheet!.x).toBeCloseTo(0, 0);
+    expect(sheet!.width).toBeCloseTo(width, 0);
+    expect(sheet!.y).toBeGreaterThan(0);
+    expect(sheet!.y + sheet!.height).toBeCloseTo(height, 0);
 
     // Keyboard only: `Tab` from the first control until the last field's own value cell holds focus,
     // which is the moment the form has to bring that field into view.

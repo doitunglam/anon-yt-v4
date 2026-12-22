@@ -84,14 +84,13 @@ test('[REQ-series-002.S1] [REQ-series-009.S1] the owner saves series custom fiel
   await byId(modal, UI.attributeValueInput('Target audience')).fill('Retail investors');
   await byId(modal, UI.saveSeriesChangesButton).click();
   await expect(toast(page, 'Series saved')).toBeVisible();
-  await expect(modal.getByText('No changes')).toBeVisible();
+  await expect(modal).toBeHidden();
 
   let stored = await readSeries(request, series.id);
   expect(stored.fieldDefinitions.map((definition) => definition.key)).toEqual([target.key]);
   expect(stored.fieldValues).toEqual({ [target.key]: 'Retail investors' });
 
-  // The editor stays open clean (P2-R5); closing it and reloading proves the value is the server's.
-  await page.keyboard.press('Escape');
+  // Reload proves the value is the server's.
   await expect(editSeriesModal(page)).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Approved Rework' })).toBeVisible();

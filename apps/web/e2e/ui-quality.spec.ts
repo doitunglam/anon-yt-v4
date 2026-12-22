@@ -559,14 +559,14 @@ test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal keeps toast
   }
 });
 
-test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScreen EditChannelModal and tall CustomFieldsModal', async ({
+test('[UIC-C4] [UIC-A6] Toasts stay clear of drawer controls on mobile Edit channel and desktop fields', async ({
   browser,
   channelsApi,
 }) => {
   await channelsApi.removeAll();
   const stress = await seedStressProfile(channelsApi);
 
-  // 1. Mobile 320x640 fullScreen EditChannelModal: toast must not cover Close edit channel.
+  // 1. Mobile 320x640 Edit channel: pending toast must not cover Close edit channel.
   const mobileCtx = findContext('CTX-03');
   const mobile = await openContextPage(browser, mobileCtx);
   try {
@@ -578,14 +578,29 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScree
         exact: true,
       })
       .fill('Mobile save description.');
-    await modal
-      .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
-      .click();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await mobile.page.route(`**/channels/${stress.channel.id}`, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await held;
+      return route.continue();
+    });
+    try {
+      await modal
+        .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+        .click();
+      await expect(toastContaining(mobile.page, 'Saving…')).toBeVisible();
+      await expectToastsClearOfDialog(
+        mobile.page,
+        `${formatContext(mobileCtx)} :: Edit channel pending toast`,
+      );
+    } finally {
+      release();
+    }
     await expect(toastContaining(mobile.page, 'Channel saved')).toBeVisible();
-    await expectToastsClearOfDialog(
-      mobile.page,
-      `${formatContext(mobileCtx)} :: fullScreen EditChannelModal saved toast`,
-    );
+    await expect(modal).toBeHidden();
   } finally {
     await mobile.close();
   }
@@ -608,14 +623,29 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScree
     await fieldsModal
       .getByRole(coreThesisChip.role, { name: new RegExp(`^${coreThesisChip.name}$`, 'i') })
       .click();
-    await fieldsModal
-      .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
-      .click();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await desktop.page.route(`**/channels/${stress.channel.id}/fields/*`, async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      await held;
+      return route.continue();
+    });
+    try {
+      await fieldsModal
+        .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
+        .click();
+      await expect(toastContaining(desktop.page, 'Saving fields…')).toBeVisible();
+      await expectToastsClearOfDialog(
+        desktop.page,
+        `${formatContext(desktopCtx)} :: Edit fields pending toast`,
+      );
+    } finally {
+      release();
+    }
     await expect(toastContaining(desktop.page, 'Fields saved')).toBeVisible();
-    await expectToastsClearOfDialog(
-      desktop.page,
-      `${formatContext(desktopCtx)} :: EditFieldsModal saved toast`,
-    );
+    await expect(fieldsModal).toBeHidden();
   } finally {
     await desktop.close();
   }

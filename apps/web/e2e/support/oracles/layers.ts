@@ -9,12 +9,30 @@ import { expectReflow } from './layout.js';
  * hover persistence & touch pinning (WCAG 2.2 SC 1.4.13), and in-page anchor resolution.
  */
 
+/** Wait for finite drawer entrance animations before checking settled geometry. */
+export async function waitForLayerEntrance(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const dialogs = [...document.querySelectorAll('[role="dialog"]')];
+    const animations = dialogs.flatMap((dialog) => dialog.getAnimations({ subtree: true }));
+    await Promise.all(
+      animations
+        .filter(
+          (animation) =>
+            animation.playState === 'running' &&
+            Number.isFinite(animation.effect?.getComputedTiming().endTime),
+        )
+        .map((animation) => animation.finished.catch(() => undefined)),
+    );
+  });
+}
+
 /**
  * 4. Open floating layers inside viewport (`[UIC-B4]` `[UIC-A6]`): every visible open `Modal`,
  * `Popover`, `HoverCard`, `Menu`, `Tooltip`, or `Drawer` dropdown fits within `[0, innerWidth]`
  * and `[0, innerHeight]`.
  */
 export async function expectLayersInViewport(page: Page, label: string): Promise<void> {
+  await waitForLayerEntrance(page);
   const layerSelectors = [
     '[role="dialog"]',
     '[role="menu"]',
@@ -204,6 +222,7 @@ export async function expectAnchorsResolve(page: Page, label: string): Promise<v
  * the dialog's visible scrollport and the viewport without scrolling the page or dialog.
  */
 export async function expectModalFooterVisible(page: Page, label: string): Promise<void> {
+  await waitForLayerEntrance(page);
   const footerActionNames = [
     UI.cancelModalButton.name,
     UI.saveChannelChangesButton.name,
@@ -226,6 +245,47 @@ export async function expectModalFooterVisible(page: Page, label: string): Promi
     const vw = window.innerWidth;
     const allowed = new Set<string>(actionNames);
     const problems: string[] = [];
+
+    if (dialog.getAttribute('data-testid') === 'modal-viewport-root') {
+      if (
+        vw < 768 &&
+        (dRect.top <= 0 || Math.abs(dRect.bottom - vh) > 1 || Math.abs(dRect.width - vw) > 1)
+      ) {
+        problems.push('phone drawer must be full-width at the bottom with a visible page gap');
+      }
+      if (
+        vw >= 768 &&
+        (Math.abs(dRect.top) > 1 ||
+          Math.abs(dRect.right - vw) > 1 ||
+          Math.abs(dRect.bottom - vh) > 1)
+      ) {
+        problems.push('desktop drawer must fill the height at the right edge');
+      }
+      const scan = document.createTreeWalker(dialog, NodeFilter.SHOW_ELEMENT);
+      let item = scan.nextNode();
+      while (item) {
+        const element = item as HTMLElement;
+        item = scan.nextNode();
+        const css = getComputedStyle(element);
+        if (
+          !['auto', 'scroll'].includes(css.overflowY) ||
+          element.scrollHeight <= element.clientHeight
+        )
+          continue;
+        const actions = [...dialog.querySelectorAll('[type="submit"]')];
+        const close = [...dialog.querySelectorAll('[aria-label]')].find((el) =>
+          el.getAttribute('aria-label')?.startsWith('Close '),
+        );
+        const tracked = [...actions, ...(close ? [close] : [])];
+        const before = tracked.map((el) => el.getBoundingClientRect().top);
+        const previous = element.scrollTop;
+        element.scrollTop = element.scrollHeight;
+        const after = tracked.map((el) => el.getBoundingClientRect().top);
+        element.scrollTop = previous;
+        if (after.some((top, index) => Math.abs(top - before[index]!) > 1))
+          problems.push('drawer header or footer moves when its body scrolls');
+      }
+    }
 
     const walker = document.createTreeWalker(dialog, NodeFilter.SHOW_ELEMENT);
     let node = walker.nextNode();

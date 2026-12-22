@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { TID } from '../../../src/shared/ui/lib/test-ids.js';
+import { waitForLayerEntrance } from './layers.js';
 
 /**
  * Toast clearance quality oracle (`docs/testing-guide.md` §11): in-dialog toasts never intersect
@@ -28,6 +29,7 @@ export async function expectToastsClearOfDialog(
   label: string,
   options: { onlyControlNames?: readonly string[]; minGapPx?: number } = {},
 ): Promise<void> {
+  await waitForLayerEntrance(page);
   const toasts = page.getByTestId(TID.toastItem);
   const toastCount = await toasts.count();
   if (toastCount === 0) return;
@@ -40,6 +42,7 @@ export async function expectToastsClearOfDialog(
         .map((el) => ({
           text: ((el as HTMLElement).innerText ?? el.textContent ?? '').trim().slice(0, 40),
           rect: el.getBoundingClientRect(),
+          element: el,
           inSlot: el.closest('[class*="slotRoot"]') !== null,
         }))
         .filter((t) => t.rect.width > 0 && t.rect.height > 0);
@@ -109,6 +112,48 @@ export async function expectToastsClearOfDialog(
           const r = openPanel.getBoundingClientRect();
           return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
         })();
+
+      for (const toast of visibleToasts) {
+        const rect = toast.rect;
+        const textNodes = document.createTreeWalker(toast.element, NodeFilter.SHOW_TEXT);
+        const targets: DOMRect[] = [];
+        let textNode = textNodes.nextNode();
+        while (textNode) {
+          if (textNode.textContent?.trim()) {
+            const range = document.createRange();
+            range.selectNodeContents(textNode);
+            targets.push(...range.getClientRects());
+          }
+          textNode = textNodes.nextNode();
+        }
+        const close = toast.element.querySelector('[aria-label="Dismiss notification"]');
+        if (close) targets.push(close.getBoundingClientRect());
+        for (const target of targets) {
+          if (target.width <= 0 || target.height <= 0) continue;
+          const x = (target.left + target.right) / 2;
+          const y = (target.top + target.bottom) / 2;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || !toast.element.contains(hit))
+            collisions.push(
+              `toast "${toast.text}" text or close button is covered at ${Math.round(x)},${Math.round(y)}`,
+            );
+        }
+        if (dialogVisible) {
+          const d = openDialog.getBoundingClientRect();
+          const overlapsDrawer =
+            rect.right > d.left &&
+            rect.left < d.right &&
+            rect.bottom > d.top &&
+            rect.top < d.bottom;
+          if (window.innerWidth >= 1024 && overlapsDrawer) {
+            collisions.push(`drawer covers toast corner at ${window.innerWidth}px`);
+          } else if (overlapsDrawer || window.innerWidth < 768) {
+            const closeDrawer = openDialog.querySelector('[aria-label^="Close "]');
+            if (closeDrawer && rect.top < closeDrawer.getBoundingClientRect().bottom - 1)
+              collisions.push(`toast "${toast.text}" is not below the drawer header`);
+          }
+        }
+      }
 
       const activeHost = dialogVisible ? openDialog : panelVisible ? openPanel : null;
 

@@ -89,10 +89,8 @@ test('[REQ-series-013.S1] [REQ-series-ui-001.S2] [REQ-series-001.S1] [REQ-series
   await page.getByRole('textbox', { name: 'Episode target' }).fill('3');
   await byId(modal, UI.saveSeriesChangesButton).click();
   await expect(toast(page, 'Series saved')).toBeVisible();
-  // Edit series stays open clean after a save (P2-R5): close it explicitly.
-  await expect(modal.getByText('No changes')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(editSeriesModal(page)).toHaveCount(0);
+  await expect(modal).toBeHidden();
+  await expect(byId(page, UI.editSeriesButton)).toBeFocused();
   await expect(page.getByRole('heading', { level: 1, name: 'SEC Filing Traps' })).toBeVisible();
   await expect(page.getByText('Target: 3 episodes')).toBeVisible();
 
@@ -151,7 +149,8 @@ test('[REQ-series-ui-001.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] [UIC-
       if (isBelowSm(spec.viewport)) {
         const bounds = await dialog.boundingBox();
         expect(bounds?.width).toBe(spec.viewport.width);
-        expect(bounds?.height).toBe(spec.viewport.height);
+        expect(bounds!.y).toBeGreaterThan(0);
+        expect(bounds!.y + bounds!.height).toBeCloseTo(spec.viewport.height, 0);
       }
       await expectAllStateOracles(page, spec, 'new series dialog', { axe: true });
       await page.keyboard.press('Escape');

@@ -383,7 +383,7 @@ test('[REQ-channel-033.S2] [REQ-channel-034.S1] [REQ-channel-034.S2] profile hea
   await expect(
     page.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
   ).toBeVisible();
-  await expect(modal.getByText('No changes')).toBeVisible();
+  await expect(modal).toBeHidden();
 });
 
 test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyond 3 rows and Edit fields modal saves via CAS with preset chips', async ({
@@ -606,7 +606,7 @@ test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description
   await expect(modal).toHaveCount(0);
   await expect(page.getByText('Initial lean description.')).toBeVisible();
 
-  // S3: Save keeps modal open with "No changes", settles "Channel saved", and updates profile header
+  // S3: Save closes the drawer, settles "Channel saved", and updates the profile header
   const modal2 = await openEditChannelModal(page);
   await modal2
     .getByRole(UI.channelDetailDescriptionInput.role, {
@@ -620,9 +620,10 @@ test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description
   await expect(
     page.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
   ).toBeVisible();
-  await expect(modal2.getByText('No changes')).toBeVisible();
-  await modal2.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }).click();
-  await expect(modal2).toHaveCount(0);
+  await expect(modal2).toBeHidden();
+  await expect(
+    page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+  ).toBeFocused();
   await expect(page.getByText('Saved lean description.')).toBeVisible();
 });
 
@@ -661,7 +662,7 @@ test('[REQ-channel-027.S5] Collapse toggles hide extra summary rows and custom f
   await expect(page.getByText('Key Numbers')).toBeVisible();
 });
 
-test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-screen below 768px and non-fullscreen at 1440px', async ({
+test('[REQ-channel-026.S3] Add output and Custom Fields drawers are bottom sheets below 768px and dock right at 1440px', async ({
   page,
   channelsApi,
 }) => {
@@ -682,7 +683,8 @@ test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-scre
   const mobileAddBox = await addOutputDialog.boundingBox();
   expect(mobileAddBox).not.toBeNull();
   expect(mobileAddBox!.width).toBeGreaterThanOrEqual(373);
-  expect(mobileAddBox!.height).toBeGreaterThanOrEqual(665);
+  expect(mobileAddBox!.y).toBeGreaterThan(0);
+  expect(mobileAddBox!.y + mobileAddBox!.height).toBeCloseTo(667, 0);
   await page.keyboard.press('Escape');
   await expect(addOutputDialog).not.toBeVisible();
 
@@ -698,7 +700,8 @@ test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-scre
   const mobileFieldsBox = await seriesFieldsDialog.boundingBox();
   expect(mobileFieldsBox).not.toBeNull();
   expect(mobileFieldsBox!.width).toBeGreaterThanOrEqual(373);
-  expect(mobileFieldsBox!.height).toBeGreaterThanOrEqual(665);
+  expect(mobileFieldsBox!.y).toBeGreaterThan(0);
+  expect(mobileFieldsBox!.y + mobileFieldsBox!.height).toBeCloseTo(667, 0);
   await page.keyboard.press('Escape');
   await expect(seriesFieldsDialog).not.toBeVisible();
 
@@ -710,7 +713,8 @@ test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-scre
   const mobileEditBox = await editChannelDialog.boundingBox();
   expect(mobileEditBox).not.toBeNull();
   expect(mobileEditBox!.width).toBeGreaterThanOrEqual(373);
-  expect(mobileEditBox!.height).toBeGreaterThanOrEqual(665);
+  expect(mobileEditBox!.y).toBeGreaterThan(0);
+  expect(mobileEditBox!.y + mobileEditBox!.height).toBeCloseTo(667, 0);
   await page.keyboard.press('Escape');
   await expect(editChannelDialog).not.toBeVisible();
 
@@ -721,7 +725,8 @@ test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-scre
   const desktopAddBox = await addOutputDialog.boundingBox();
   expect(desktopAddBox).not.toBeNull();
   expect(desktopAddBox!.width).toBeLessThan(1440);
-  expect(desktopAddBox!.height).toBeLessThan(900);
+  expect(desktopAddBox!.height).toBeCloseTo(900, 0);
+  expect(desktopAddBox!.x + desktopAddBox!.width).toBeCloseTo(1440, 0);
   await page.keyboard.press('Escape');
 
   await page
@@ -733,7 +738,8 @@ test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-scre
   const desktopFieldsBox = await seriesFieldsDialog.boundingBox();
   expect(desktopFieldsBox).not.toBeNull();
   expect(desktopFieldsBox!.width).toBeLessThan(1440);
-  expect(desktopFieldsBox!.height).toBeLessThan(900);
+  expect(desktopFieldsBox!.height).toBeCloseTo(900, 0);
+  expect(desktopFieldsBox!.x + desktopFieldsBox!.width).toBeCloseTo(1440, 0);
   await page.keyboard.press('Escape');
 
   await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
@@ -741,7 +747,8 @@ test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-scre
   const desktopEditBox = await editChannelDialog.boundingBox();
   expect(desktopEditBox).not.toBeNull();
   expect(desktopEditBox!.width).toBeLessThan(1440);
-  expect(desktopEditBox!.height).toBeLessThan(900);
+  expect(desktopEditBox!.height).toBeCloseTo(900, 0);
+  expect(desktopEditBox!.x + desktopEditBox!.width).toBeCloseTo(1440, 0);
 });
 
 test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks vertically below sm with top-right actions, 44px touch targets, and zero horizontal overflow', async ({
@@ -919,7 +926,7 @@ test('[REQ-channel-034.S2] field grip keyboard and mouse reorder persists', asyn
   await modal
     .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
-  await expect(modal.getByText('No changes')).toBeVisible();
+  await expect(modal).toBeHidden();
   let saved = await channelsApi.get(channel.id);
   expect(
     saved.fieldDefinitions
@@ -927,6 +934,8 @@ test('[REQ-channel-034.S2] field grip keyboard and mouse reorder persists', asyn
       .map((field) => field.label)
       .slice(0, 2),
   ).toEqual([initial[1], initial[0]]);
+  await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
+  await expect(modal).toBeVisible();
   const destination = UI.attributeDragHandle(initial[1]!);
   const from = await handle.boundingBox();
   const to = await modal.getByRole(destination.role, { name: destination.name }).boundingBox();
@@ -941,7 +950,7 @@ test('[REQ-channel-034.S2] field grip keyboard and mouse reorder persists', asyn
   await modal
     .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
-  await expect(modal.getByText('No changes')).toBeVisible();
+  await expect(modal).toBeHidden();
   saved = await channelsApi.get(channel.id);
   expect(
     saved.fieldDefinitions

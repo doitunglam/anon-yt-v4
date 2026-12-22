@@ -120,7 +120,7 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] [REQ-video-ui-008
     await expect(activityZone(tabA)).toBeVisible();
     await expect(stepCard(tabA, 'script')).toContainText('Running');
 
-    // ---- 1b. Episode custom fields edit (`Edit fields` modal stays open clean, `P2-R8` preserved)
+    // ---- 1b. Episode custom fields edit (drawer closes after save, `P2-R8` preserved)
     await editFieldsButton(tabA).click();
     const fieldsDialog = editFieldsModal(tabA);
     await expect(fieldsDialog).toBeVisible();
@@ -132,13 +132,9 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] [REQ-video-ui-008
     await fieldsDialog
       .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
       .click();
-    await expect(fieldsDialog.getByText('Episode fields saved')).toBeVisible();
-    await expect(fieldsDialog.getByText('No changes')).toBeVisible();
-    await expect(
-      fieldsDialog.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
-    ).toBeDisabled();
-    await tabA.keyboard.press('Escape');
-    await expect(editFieldsModal(tabA)).toHaveCount(0);
+    await expect(toastMessage(tabA, 'Episode fields saved')).toBeVisible();
+    await expect(fieldsDialog).toBeHidden();
+    await expect(editFieldsButton(tabA)).toBeFocused();
     await expect(tabA.getByTestId(TID.profileFieldItem).filter({ hasText: 'NVDA' })).toBeVisible();
 
     // ---- 2. Cancel while running
