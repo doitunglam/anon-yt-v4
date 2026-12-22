@@ -35,7 +35,7 @@ function ensurePackageBuilt(): void {
     [
       require.resolve('typescript/bin/tsc'),
       '-p',
-      path.join(REPO, 'packages/test-support/tsconfig.json'),
+      path.join(REPO, 'packages/test-support/tsconfig.build.json'),
     ],
     { cwd: REPO, encoding: 'utf8' },
   );

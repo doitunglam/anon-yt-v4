@@ -14,7 +14,8 @@
   "include": [
     "src",
     "e2e",
-    ".storybook",
+    ".storybook/**/*.ts",
+    ".storybook/**/*.tsx",
     "vite.config.ts",
     "vitest.config.ts",
     "vitest.storybook.config.ts",
