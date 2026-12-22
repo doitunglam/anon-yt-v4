@@ -18,18 +18,27 @@
 import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { requireVisualSlot } from '@aio/test-support/isolation-env';
-import { scenarioErrors } from './backstop-report.mjs';
+import { checkReferenceOrphans, evaluateTestRun, validateApproveRun } from './backstop-report.mjs';
 
+const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, '..');
 const storybookDir = path.join(appDir, 'storybook-static');
 const testRunsDir = path.join(appDir, 'visual/backstop_data/bitmaps_test');
+const referenceDir = path.join(appDir, 'visual/backstop_data/bitmaps_reference');
 
 function testRuns() {
   return existsSync(testRunsDir) ? new Set(readdirSync(testRunsDir)) : new Set();
+}
+
+function loadBackstopConfig() {
+  const configPath = path.join(here, 'backstop.config.cjs');
+  delete require.cache[configPath];
+  return require(configPath);
 }
 
 /** Commands that capture bitmaps and therefore need the story server. */
@@ -111,6 +120,16 @@ function stopServer(server) {
  * command.
  */
 function runBackstop(command, slotEnv) {
+  if (command === 'approve') {
+    const { runId, errors } = validateApproveRun(testRunsDir);
+    if (errors.length > 0) {
+      console.error(
+        `Refusing visual:approve for run ${runId}: ${errors.length} capture(s) hit story play or capture errors:\n${errors.join('\n')}`,
+      );
+      return Promise.resolve(1);
+    }
+  }
+
   const args = ['--config=visual/backstop.config.cjs', command];
   // `approve` only promotes the previous run's captures, so it never needs the container.
   if (command !== 'approve') {
@@ -134,24 +153,65 @@ function runBackstop(command, slotEnv) {
         reject(new Error(`backstop ${command} was stopped by ${signal}`));
         return;
       }
-      if (code !== 0 || !previousRuns) {
+      if (command === 'approve') {
+        if (code !== 0) {
+          resolve(code ?? 1);
+          return;
+        }
+        try {
+          const orphans = checkReferenceOrphans(loadBackstopConfig(), referenceDir);
+          if (orphans.length > 0) {
+            console.error(
+              `Backstop orphaned reference files (${orphans.length}):\n${orphans.join('\n')}`,
+            );
+            resolve(1);
+            return;
+          }
+          resolve(0);
+        } catch (error) {
+          reject(error);
+        }
+        return;
+      }
+      if (!previousRuns) {
         resolve(code ?? 1);
         return;
       }
       try {
         const newRuns = [...testRuns()].filter((run) => !previousRuns.has(run));
-        if (newRuns.length !== 1)
+        if (newRuns.length !== 1) {
+          if (code !== 0) {
+            resolve(code ?? 1);
+            return;
+          }
           throw new Error(`Expected one new Backstop test run, found ${newRuns.length}`);
-        const report = JSON.parse(
-          readFileSync(path.join(testRunsDir, newRuns[0], 'report.json'), 'utf8'),
-        );
-        const errors = scenarioErrors(report);
-        if (errors.length) {
-          console.error(`Backstop scenario capture errors:\n${errors.join('\n')}`);
-          resolve(1);
-          return;
         }
-        resolve(0);
+        const reportPath = path.join(testRunsDir, newRuns[0], 'report.json');
+        if (!existsSync(reportPath)) {
+          if (code !== 0) {
+            resolve(code ?? 1);
+            return;
+          }
+          throw new Error(`Backstop report not found at ${reportPath}`);
+        }
+        const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+        const { errors, diffs, orphans } = evaluateTestRun(
+          report,
+          loadBackstopConfig(),
+          referenceDir,
+        );
+        if (errors.length > 0) {
+          console.error(`Backstop play / capture errors (${errors.length}):\n${errors.join('\n')}`);
+        }
+        if (diffs.length > 0) {
+          console.error(`Backstop pixel diffs (${diffs.length}):\n${diffs.join('\n')}`);
+        }
+        if (orphans.length > 0) {
+          console.error(
+            `Backstop orphaned reference files (${orphans.length}):\n${orphans.join('\n')}`,
+          );
+        }
+        resolve(code !== 0 || errors.length > 0 || diffs.length > 0 || orphans.length > 0 ? 1 : 0);
       } catch (error) {
         reject(error);
       }

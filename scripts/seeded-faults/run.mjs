@@ -32,6 +32,7 @@ const REPO_ROOT = resolve(HERE, '../..');
 
 const QUALITY_SPEC = 'e2e/ui-quality.spec.ts';
 const PLAYBOOK_ORACLES_SPEC = 'e2e/playbook-oracles.spec.ts';
+const VIDEO_ORACLES_SPEC = 'e2e/video-oracles.spec.ts';
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
@@ -237,6 +238,76 @@ const FAULTS = [
         storyFile:
           'src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.stories.tsx',
         expectMatches: ['REQ-playbook-ui-005.S1'],
+      },
+    ],
+  },
+  {
+    id: '77-settings-disabled-without-channel',
+    patch: '77-settings-disabled-without-channel.patch',
+    description:
+      'Disable sidebar Settings when no channel is selected (SF-V01, REQ-video-ui-001.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/routes/__root.test.tsx',
+        expectMatches: ['REQ-video-ui-001.S1'],
+      },
+    ],
+  },
+  {
+    id: '78-planned-episodes-produce-on-waiting',
+    patch: '78-planned-episodes-produce-on-waiting.patch',
+    description:
+      'Show Produce on waiting or producing rows in PlannedEpisodesCard (SF-V02, REQ-video-ui-002.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.test.tsx',
+        expectMatches: ['REQ-video-ui-002.S1'],
+      },
+    ],
+  },
+  {
+    id: '79-planned-episodes-nested-interactive',
+    patch: '79-planned-episodes-nested-interactive.patch',
+    description:
+      'Nest Link or Produce button inside an outer UnstyledButton in PlannedEpisodesCard (SF-V03, REQ-video-ui-002.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.test.tsx',
+        expectMatches: ['REQ-video-ui-002.S1'],
+      },
+    ],
+  },
+  {
+    id: '80-settings-overwrite-dirty-input',
+    patch: '80-settings-overwrite-dirty-input.patch',
+    description:
+      'Overwrite edited episodesInProduction input on background production.getSettings refresh (SF-V14, REQ-video-ui-009.S3)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/production-settings/page/ProductionSettingsPage/ProductionSettingsPage.test.tsx',
+        expectMatches: ['REQ-video-ui-009.S3'],
+      },
+    ],
+  },
+  {
+    id: '91-jobs-approve-episode',
+    patch: '91-jobs-approve-episode.patch',
+    description:
+      'SF-V17: Jobs approve/cancel accept episode runs instead of refusing them (P4-R7)',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        config: 'vitest.e2e.config.ts',
+        testFile: 'test/e2e/video-jobs-guard.e2e-spec.ts',
+        expectMatches: ['expected 409 "Conflict", got 200 "OK"'],
       },
     ],
   },
@@ -1105,6 +1176,264 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '81-episode-title-unclamped',
+    patch: '81-episode-title-unclamped.patch',
+    description: 'SF-V04: Episode header renders an unclamped title without a title attribute (REQ-video-ui-003.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.test.tsx',
+        testName: 'REQ-video-ui-003.S1',
+        expectMatches: ['REQ-video-ui-003.S1', 'toHaveAttribute("title"'],
+      },
+    ],
+  },
+  {
+    id: '82-episode-activity-idle-placeholder',
+    patch: '82-episode-activity-idle-placeholder.patch',
+    description: 'SF-V05: Episode detail renders an idle placeholder inside the activity zone when idle (REQ-video-ui-004.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.test.tsx',
+        testName: 'REQ-video-ui-004.S1',
+        expectMatches: ['REQ-video-ui-004.S1'],
+      },
+    ],
+  },
+  {
+    id: '83-episode-retry-when-exhausted',
+    patch: '83-episode-retry-when-exhausted.patch',
+    description: 'SF-V06: Episode detail offers Retry when checklistExhausted is true (REQ-video-ui-004.S3)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.scenarios.test.tsx',
+        testName: 'REQ-video-ui-004.S3',
+        expectMatches: ['REQ-video-ui-004.S3'],
+      },
+    ],
+  },
+  {
+    id: '84-episode-rework-inline-form',
+    patch: '84-episode-rework-inline-form.patch',
+    description: 'SF-V07: Rework renders an inline form inside the step row instead of opening a Modal (REQ-video-ui-008.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.test.tsx',
+        testName: 'REQ-video-ui-008.S1',
+        expectMatches: ['REQ-video-ui-008.S1'],
+      },
+    ],
+  },
+  {
+    id: '85-episode-steps-review-switch',
+    patch: '85-episode-steps-review-switch.patch',
+    description: 'SF-V08: Production steps section renders a review Switch or Move up button (REQ-video-ui-005.S4)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.test.tsx',
+        testName: 'REQ-video-ui-005.S4',
+        expectMatches: ['REQ-video-ui-005.S4'],
+      },
+    ],
+  },
+  {
+    id: '86-episode-cut-pinned-version-link',
+    patch: '86-episode-cut-pinned-version-link.patch',
+    description: 'SF-V09: Cut row uses moveId instead of pinned version move segment (REQ-video-ui-006.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.test.tsx',
+        testName: 'REQ-video-ui-006.S1',
+        expectMatches: ['REQ-video-ui-006.S1'],
+      },
+    ],
+  },
+  {
+    id: '87-episode-composition-no-painted',
+    patch: '87-episode-composition-no-painted.patch',
+    description: 'SF-V10: EpisodeComposition omits data-preview-painted="true" readiness attribute (REQ-video-ui-007.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/episode-detail/components/EpisodePlayer/EpisodePlayer.test.tsx',
+        testName: 'REQ-video-ui-007.S1',
+        expectMatches: ['REQ-video-ui-007.S1'],
+      },
+    ],
+  },
+  {
+    id: '88-episode-edit-fields-closes-on-save',
+    patch: '88-episode-edit-fields-closes-on-save.patch',
+    description: 'SF-V11: Edit episode fields closes modal on save instead of staying open clean (REQ-video-ui-008.S2)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.test.tsx',
+        testName: 'REQ-video-ui-008.S2',
+        expectMatches: ['REQ-video-ui-008.S2'],
+      },
+    ],
+  },
+  {
+    id: '89-video-page-toast-top-right',
+    patch: '89-video-page-toast-top-right.patch',
+    description:
+      'SF-V13: Video page toasts sit top-right on desktop (1440px) instead of bottom-right (REQ-video-ui-008.S4)',
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/src/features/episode-detail/modals/ReworkStepModal/ReworkStepModal.tsx',
+        spec: VIDEO_ORACLES_SPEC,
+        grep: 'REQ-video-ui-008.S4',
+        expectMatches: ['[oracle:expectPageToastsBottomRight]'],
+      },
+    ],
+  },
+  {
+    id: '90-video-hover-info-tip',
+    patch: '90-video-hover-info-tip.patch',
+    description:
+      'SF-V15: Open (i) explanation on hover instead of click/Enter on Video routes (REQ-video-ui-010.S3)',
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/src/features/episode-detail/modals/ReworkStepModal/ReworkStepModal.tsx',
+        spec: VIDEO_ORACLES_SPEC,
+        grep: 'REQ-video-ui-010.S3',
+        expectMatches: ['[oracle:expectNoHoverOnlyLayers]'],
+      },
+    ],
+  },
+  {
+    id: '92-attribute-table-related-target-blur',
+    patch: '92-attribute-table-related-target-blur.patch',
+    description:
+      'AttributeTable collapses editing row on blur using relatedTarget containment alone (RULE-inside-press-keeps-open)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/channel-detail/components/AttributeTable/AttributeTable.scenarios.test.tsx',
+        expectMatches: ['data-expanded="true"'],
+      },
+    ],
+  },
+  {
+    id: '93-double-framed-key-box',
+    patch: '93-double-framed-key-box.patch',
+    description:
+      'AttributeTable .keyBox wraps Code in a bordered rounded box, creating a double frame (RULE-no-touching-radii)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/channel-detail/stories/Radii.stories.tsx',
+        expectMatches: ['[radii:double-frame]'],
+      },
+    ],
+  },
+  {
+    id: '94-proposal-status-plain-text',
+    patch: '94-proposal-status-plain-text.patch',
+    description:
+      'ProposalCard row status renders as plain text instead of StatusPill dot+word (UIC-H3)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-008.S1',
+        expectMatches: ['[oracle:expectTokenForms]'],
+      },
+    ],
+  },
+  {
+    id: '95-proposed-badge-duplicate-names',
+    patch: '95-proposed-badge-duplicate-names.patch',
+    description:
+      'ProposedBadge renders duplicate "Open in assistant" accessible button names for distinct proposal threads',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-001.S3',
+        expectMatches: ['[oracle:expectUniqueInteractiveNames]'],
+      },
+    ],
+  },
+  {
+    id: '96-proposal-card-nested-framed-rows',
+    patch: '96-proposal-card-nested-framed-rows.patch',
+    description:
+      'ProposalCard wraps each action row in a bordered Paper frame inside the card (RULE-no-touching-radii)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/assistant-panel/components/ProposalCard/ProposalCard.stories.tsx',
+        expectMatches: ['[radii:double-frame]'],
+      },
+    ],
+  },
+  {
+    id: '97-assistant-panel-toast-covers-card',
+    patch: '97-assistant-panel-toast-covers-card.patch',
+    description:
+      'AssistantPanel omits ToastSlot so phone Apply failed toast overlaps the proposal card and controls (UIC-C4)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-008.S1',
+        expectMatches: ['[oracle:expectToastsClearOfDialog]'],
+      },
+    ],
+  },
+  {
+    id: '98-assistant-raw-lowercase-enum',
+    patch: '98-assistant-raw-lowercase-enum.patch',
+    description:
+      'AssistantPanel paints raw lowercase enum values instead of sentence-case labels (docs/ui-guide.md)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-008.S1',
+        expectMatches: ['[oracle:expectTokenForms]'],
+      },
+    ],
+  },
+  {
+    id: '99-proposal-raw-workflow-action-id',
+    patch: '99-proposal-raw-workflow-action-id.patch',
+    description:
+      'ProposalCard paints raw dotted workflow actionId instead of human step name (REQ-ai-support-008)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-008.S1',
+        expectMatches: ['[oracle:expectTokenForms]'],
+      },
+    ],
+  },
+  {
+    id: '100-proposal-diff-raw-field-code',
+    patch: '100-proposal-diff-raw-field-code.patch',
+    description:
+      'ProposalCard paints raw field key in <Code> chip instead of edit-screen field label (docs/ui-guide.md)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-008.S1',
+        expectMatches: ['[oracle:expectTokenForms]'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */
@@ -1245,6 +1574,32 @@ function parseOnlyArg(argv) {
   return argv[idx + 1] ?? null;
 }
 
+export function buildChildEnv(env = process.env, databaseUrl = resolveDatabaseUrl()) {
+  const e2eRedisUrl = env.E2E_REDIS_URL?.trim();
+  const redisUrl = env.REDIS_URL?.trim();
+  return {
+    ...env,
+    ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}),
+    ...(!redisUrl && e2eRedisUrl ? { REDIS_URL: e2eRedisUrl } : {}),
+  };
+}
+
+export function validateSlotEnvForFaults(selected, env) {
+  const needsApiE2e = selected.some((fault) =>
+    fault.guards.some(
+      (g) => g.kind === 'vitest' && g.package === '@aio/api' && g.config === 'vitest.e2e.config.ts',
+    ),
+  );
+  if (needsApiE2e) {
+    const missing = ['REDIS_URL', 'E2E_DB_PREFIX'].filter((k) => !env[k]?.trim());
+    if (missing.length > 0) {
+      throw new Error(
+        `[seeded-faults] api e2e guards require ${missing.join(', ')} (set E2E_REDIS_URL or REDIS_URL, and E2E_DB_PREFIX)`,
+      );
+    }
+  }
+}
+
 function main() {
   for (const fault of FAULTS) {
     if (!Array.isArray(fault.guards) || fault.guards.length === 0) {
@@ -1267,10 +1622,8 @@ function main() {
   }
 
   const databaseUrl = resolveDatabaseUrl();
-  const childEnv = {
-    ...process.env,
-    ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}),
-  };
+  const childEnv = buildChildEnv(process.env, databaseUrl);
+  validateSlotEnvForFaults(selected, childEnv);
 
   const baselineStatus = gitStatusShort();
   const startedAll = Date.now();
@@ -1418,4 +1771,6 @@ function main() {
   }
 }
 
-main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

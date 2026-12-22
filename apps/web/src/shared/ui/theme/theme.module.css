@@ -124,7 +124,12 @@
   }
 }
 
-/** Hover uses colour only (D2): zero transition duration on interactive controls. */
-.noTransition {
+/**
+ * Hover uses colour only (D2): zero transition duration on interactive controls. The class is
+ * doubled so it outranks Mantine's own single-class rules (`.m_8fb7ebe7 { transition: border-color
+ * 100ms }` on inputs) whatever order the stylesheets load in: this module is imported through
+ * `theme.ts` before `@mantine/core/styles.css`, so at equal specificity Mantine's rule won.
+ */
+.noTransition.noTransition {
   transition: none;
 }

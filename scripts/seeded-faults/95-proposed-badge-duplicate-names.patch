@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/features/assistant-panel/components/ProposedBadge/ProposedBadge.tsx b/apps/web/src/features/assistant-panel/components/ProposedBadge/ProposedBadge.tsx
+index 1111111..2222222 100644
+--- a/apps/web/src/features/assistant-panel/components/ProposedBadge/ProposedBadge.tsx
++++ b/apps/web/src/features/assistant-panel/components/ProposedBadge/ProposedBadge.tsx
+@@ -62,7 +62,6 @@ export function ProposedBadge({ itemId, proposals, onOpenInAssistant }: Proposed
+                   <Button
+                     variant="light"
+                     mih={{ base: 44, sm: 'auto' }}
+-                    aria-label={buttonLabel}
+                     onClick={() => onOpenInAssistant(proposal.threadId)}
+                   >
+                     {UI.openInAssistantButton.name}

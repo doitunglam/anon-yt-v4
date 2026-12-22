@@ -25,6 +25,11 @@ export type WriteResult<T> = { ok: true; value: T } | { ok: false; error: unknow
 export interface ChannelWrites {
   /** True while a write from this page is in flight (REQ-channel-018 M1). */
   writePending: boolean;
+  /**
+   * The same answer read synchronously from the write guard, for event handlers that can run
+   * before React re-renders the disabled controls (REQ-channel-018.S3).
+   */
+  isWritePending: () => boolean;
   /** Shows a confirmed write: a read still in flight was taken before it, so it is dropped. */
   applyUpdatedChannel: (updated: ChannelDetail) => Promise<void>;
   getCachedChannel: () => ChannelDetail | undefined;
@@ -110,6 +115,8 @@ export function useChannelWrites(channelId: string): ChannelWrites {
     [invalidateChannel, invalidateList, runWithToast],
   );
 
+  const isWritePending = useCallback(() => writePendingRef.current, []);
+
   const runWrite = useCallback(
     async <T>(action: () => Promise<T>, messages: WriteMessages<T>, options?: WriteOptions) => {
       const result = await runAttempt(action, messages, options);
@@ -120,6 +127,7 @@ export function useChannelWrites(channelId: string): ChannelWrites {
 
   return {
     writePending,
+    isWritePending,
     applyUpdatedChannel,
     getCachedChannel,
     refreshChannel,

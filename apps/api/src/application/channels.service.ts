@@ -36,6 +36,7 @@ import type {
   ChannelRepository,
   Clock,
   EntityIdGenerator,
+  OpenProposalCounter,
   OutputPlanIntent,
   SeriesRepository,
 } from '../domain/ports.js';
@@ -48,15 +49,38 @@ import {
 export interface ChannelsServiceDeps {
   channelRepository: ChannelRepository;
   seriesRepository?: SeriesRepository;
+  /**
+   * Counts the open assistant proposals that target a channel (REQ-ai-support-001 M3). The app
+   * always wires it; a unit double that does not exercise proposals leaves it out, and then a
+   * channel summary simply reports no open proposals.
+   */
+  openProposalCounter?: OpenProposalCounter;
   idGenerator: EntityIdGenerator;
   clock: Clock;
 }
 
+export type { OpenProposalCounter };
 const IDLE_ACTIVITY: ChannelActivitySummary = {
   producing: false,
   waitingCount: 0,
   activeItemsCount: 0,
 };
+
+/**
+ * The activity summary of one channel: the series/episode counts plus `openProposals` while at
+ * least one `open` assistant proposal targets it (REQ-ai-support-001 M3). With none, the field is
+ * absent — the truthful "no proposed change" — instead of a permanent `openProposals: 0`.
+ */
+function activityWith(
+  activity: ChannelActivitySummary,
+  openProposals: number | undefined,
+): ChannelActivitySummary {
+  if (!openProposals || openProposals <= 0) {
+    const { openProposals: _none, ...rest } = activity;
+    return { ...rest };
+  }
+  return { ...activity, openProposals };
+}
 
 function toDetail(
   channel: Channel,
@@ -118,7 +142,12 @@ export class ChannelsService {
     const activities = this.deps.seriesRepository
       ? await this.deps.seriesRepository.listChannelActivities(channels.map((c) => c.id))
       : undefined;
-    return channels.map((c) => toSummary(c, activities?.get(c.id) ?? IDLE_ACTIVITY));
+    const openProposals = this.deps.openProposalCounter
+      ? await this.deps.openProposalCounter.countsForChannels(channels.map((c) => c.id))
+      : undefined;
+    return channels.map((c) =>
+      toSummary(c, activityWith(activities?.get(c.id) ?? IDLE_ACTIVITY, openProposals?.get(c.id))),
+    );
   }
 
   listPresets(): ListPresetsOutput {
@@ -317,10 +346,17 @@ export class ChannelsService {
   }
 
   private async getActivity(channelId: string): Promise<ChannelActivitySummary> {
-    if (!this.deps.seriesRepository) {
-      return { ...IDLE_ACTIVITY };
-    }
-    return this.deps.seriesRepository.getChannelActivity(channelId);
+    const [activity, openProposals] = await Promise.all([
+      this.deps.seriesRepository
+        ? this.deps.seriesRepository.getChannelActivity(channelId)
+        : Promise.resolve({ ...IDLE_ACTIVITY }),
+      this.deps.openProposalCounter
+        ? this.deps.openProposalCounter
+            .countsForChannels([channelId])
+            .then((counts) => counts.get(channelId))
+        : Promise.resolve(undefined),
+    ]);
+    return activityWith(activity, openProposals);
   }
 
   private async detailOf(channel: Channel): Promise<ChannelDetail> {

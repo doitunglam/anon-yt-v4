@@ -783,7 +783,8 @@ export function checkStructure(root, files = null) {
       const allowlistable =
         gap.startsWith('ROUND-NAMED file: ') ||
         gap.startsWith('OVER-BUDGET ') ||
-        gap.startsWith('ORPHAN test file ');
+        gap.startsWith('ORPHAN test file ') ||
+        gap.startsWith('ORPHAN web test or story ');
       if (allowlistable && allowlistedByName) {
         usedAllowlist = true;
         continue;

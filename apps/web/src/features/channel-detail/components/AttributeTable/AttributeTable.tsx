@@ -1,17 +1,16 @@
 import {
+  memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
-  type FocusEvent,
   type ReactNode,
 } from 'react';
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { Alert, Box, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { PlusIcon, ArrowClockwiseIcon } from '@phosphor-icons/react';
-import { InfoTip } from '../../../../shared/ui';
-import { UI } from '../../../../shared/ui';
+import { InfoTip, TID, UI, useCloseOnOutsidePress } from '../../../../shared/ui';
 import { slugPreview, type AttributeTableProps } from '../../model/attributeTableModel';
 import { AttributeTableRow } from './AttributeTableRow';
 export * from '../../model/attributeTableModel';
@@ -31,7 +30,7 @@ export function AttributeTable(props: AttributeTableProps | CheckListTableProps)
   return <FieldAttributeTable {...props} />;
 }
 
-function FieldAttributeTable({
+const FieldAttributeTable = memo(function FieldAttributeTable({
   mode,
   ariaLabel,
   rows,
@@ -60,40 +59,22 @@ function FieldAttributeTable({
   }, [conflict]);
   const nameRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const valueRefs = useRef(new Map<string, HTMLTextAreaElement>());
+  const tableRef = useRef<HTMLDivElement>(null);
   const handledFocusSeqRef = useRef(0);
-  const pointerDownRef = useRef(false);
-  const pendingBlurRef = useRef(false);
   /** The one row in edit mode: clicking or focusing a row expands it; leaving the table collapses it. */
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let pointerTimer: ReturnType<typeof setTimeout> | undefined;
-    const onPointerDown = () => {
-      clearTimeout(pointerTimer);
-      pointerDownRef.current = true;
-    };
-    const finishPointer = () => {
-      pointerDownRef.current = false;
-      if (pendingBlurRef.current) {
-        pendingBlurRef.current = false;
-        setEditingId(null);
-      }
-    };
-    const onPointerUp = () => {
-      pointerTimer = setTimeout(finishPointer, 0);
-    };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('pointerup', onPointerUp, true);
-    document.addEventListener('click', finishPointer, true);
-    document.addEventListener('pointercancel', finishPointer, true);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('pointerup', onPointerUp, true);
-      document.removeEventListener('click', finishPointer, true);
-      document.removeEventListener('pointercancel', finishPointer, true);
-      clearTimeout(pointerTimer);
-    };
-  }, []);
+  useCloseOnOutsidePress({
+    opened: editingId !== null,
+    onClose: () => setEditingId(null),
+    regions: [tableRef],
+    isInsidePortal: (target) =>
+      Boolean(
+        tableRef.current?.querySelector('[aria-haspopup="dialog"][aria-expanded="true"]') &&
+        target instanceof Element &&
+        target.closest(`[data-testid="${TID.infoTipPopover}"]`),
+      ),
+  });
 
   /**
    * Keep the newly focused control in view after a focus *expands its row* (D10).
@@ -125,6 +106,27 @@ function FieldAttributeTable({
   }, [focusRequest, rows]);
 
   const activeRows = rows.filter((row) => !row.removed);
+  const activeRowsRef = useRef(activeRows);
+  activeRowsRef.current = activeRows;
+
+  const registerNameRef = useCallback((rowId: string, el: HTMLTextAreaElement | null) => {
+    if (el) nameRefs.current.set(rowId, el);
+    else nameRefs.current.delete(rowId);
+  }, []);
+
+  const registerValueRef = useCallback((rowId: string, el: HTMLTextAreaElement | null) => {
+    if (el) valueRefs.current.set(rowId, el);
+    else valueRefs.current.delete(rowId);
+  }, []);
+
+  const focusNameCell = useCallback((rowId: string) => {
+    nameRefs.current.get(rowId)?.focus();
+  }, []);
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  const onAddRowRef = useRef(onAddRow);
+  onAddRowRef.current = onAddRow;
+
   const takenKeys = new Set(definitions.map((definition) => definition.key));
   const previewKeys = new Map<string, string>();
   for (const level of (mode === 'channel' ? ['channel'] : ['series', 'episode']) as Array<
@@ -144,55 +146,69 @@ function FieldAttributeTable({
   }
   const colsClass = mode === 'channel' ? classes.channelCols : classes.seriesEpisodeCols;
 
-  const focusNextOrAdd = (rowId: string) => {
-    if (readOnly) return;
-    const idx = activeRows.findIndex((r) => r.id === rowId);
-    if (idx < 0) return;
-    if (idx === activeRows.length - 1) {
-      onAddRow();
+  const prevEditingIdRef = useRef<string | null>(null);
+  const escapeTriggeredRef = useRef(false);
+  const suppressFocusExpandRef = useRef(false);
+
+  const handleStartEditing = useCallback((rowId: string) => {
+    if (suppressFocusExpandRef.current) return;
+    setEditingId(rowId);
+  }, []);
+
+  useEffect(() => {
+    if (editingId === null) {
+      escapeTriggeredRef.current = false;
+      return undefined;
+    }
+    const onKeyDownCapture = (event: KeyboardEvent) => {
+      escapeTriggeredRef.current = event.key === 'Escape';
+    };
+    const onPointerDownCapture = () => {
+      escapeTriggeredRef.current = false;
+    };
+    document.addEventListener('keydown', onKeyDownCapture, true);
+    document.addEventListener('pointerdown', onPointerDownCapture, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDownCapture, true);
+      document.removeEventListener('pointerdown', onPointerDownCapture, true);
+    };
+  }, [editingId]);
+
+  useLayoutEffect(() => {
+    const prevId = prevEditingIdRef.current;
+    prevEditingIdRef.current = editingId;
+    if (prevId === null || editingId !== null || !escapeTriggeredRef.current) {
       return;
     }
-    const nextRow = activeRows[idx + 1];
+    escapeTriggeredRef.current = false;
+    const active = document.activeElement;
+    // Keep focus on the same resting cell when it stays mounted; if an expanded-only control
+    // (such as Kind) unmounted and dropped focus to body, return focus to that row's Name cell
+    // without re-opening edit mode.
+    if (tableRef.current?.isConnected && (!active || active === document.body)) {
+      suppressFocusExpandRef.current = true;
+      try {
+        nameRefs.current.get(prevId)?.focus();
+      } finally {
+        suppressFocusExpandRef.current = false;
+      }
+    }
+  }, [editingId]);
+
+  const focusNextOrAdd = useCallback((rowId: string) => {
+    if (readOnlyRef.current) return;
+    const currentActive = activeRowsRef.current;
+    const idx = currentActive.findIndex((r) => r.id === rowId);
+    if (idx < 0) return;
+    if (idx === currentActive.length - 1) {
+      onAddRowRef.current();
+      return;
+    }
+    const nextRow = currentActive[idx + 1];
     if (nextRow) {
       nameRefs.current.get(nextRow.id)?.focus();
     }
-  };
-
-  /**
-   * Row callbacks that keep their identity across renders, so a memoized row re-renders only when
-   * its own values change; each forwards to the latest prop or closure.
-   */
-  const latestRef = useRef({
-    focusNextOrAdd,
-    onUpdateRow,
-    onMoveRow,
-    onDuplicateRow,
-    onRemoveRow,
-    onUndoRemove,
-  });
-  useLayoutEffect(() => {
-    latestRef.current = {
-      focusNextOrAdd,
-      onUpdateRow,
-      onMoveRow,
-      onDuplicateRow,
-      onRemoveRow,
-      onUndoRemove,
-    };
-  });
-  const rowCallbacks = useMemo(
-    () => ({
-      focusNextOrAdd: (rowId: string) => latestRef.current.focusNextOrAdd(rowId),
-      onUpdateRow: (rowId: string, patch: Parameters<AttributeTableProps['onUpdateRow']>[1]) =>
-        latestRef.current.onUpdateRow(rowId, patch),
-      onMoveRow: (rowId: string, direction: -1 | 1) =>
-        latestRef.current.onMoveRow(rowId, direction),
-      onDuplicateRow: (rowId: string) => latestRef.current.onDuplicateRow(rowId),
-      onRemoveRow: (rowId: string) => latestRef.current.onRemoveRow(rowId),
-      onUndoRemove: (rowId: string) => latestRef.current.onUndoRemove(rowId),
-    }),
-    [],
-  );
+  }, []);
 
   /** Drop = repeated one-step moves through the existing `onMoveRow` (active rows only). */
   const handleDragEnd = (result: DropResult) => {
@@ -207,14 +223,6 @@ function FieldAttributeTable({
     const to = order.filter((id) => !removedIds.has(id)).indexOf(draggableId);
     const direction = to > from ? 1 : -1;
     for (let step = 0; step < Math.abs(to - from); step += 1) onMoveRow(draggableId, direction);
-  };
-
-  const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
-    const next = event.relatedTarget as Node | null;
-    if (next && event.currentTarget.contains(next)) return;
-    // Portaled Select dropdowns keep focus on their input, so leaving the table means done editing.
-    if (pointerDownRef.current) pendingBlurRef.current = true;
-    else setEditingId(null);
   };
 
   return (
@@ -239,7 +247,7 @@ function FieldAttributeTable({
           </Button>
         </Alert>
       ) : null}
-      <Box className={classes.tableFrame} role="table" aria-label={ariaLabel} onBlur={handleBlur}>
+      <Box ref={tableRef} className={classes.tableFrame} role="table" aria-label={ariaLabel}>
         <Box className={`${classes.attrHead} ${colsClass}`} role="row">
           <Box className={classes.headCell} role="columnheader">
             <VisuallyHidden>Order</VisuallyHidden>
@@ -298,19 +306,25 @@ function FieldAttributeTable({
                     rowIndex={rowIndex}
                     colsClass={colsClass}
                     keyPreview={previewKeys.get(row.id) ?? slugPreview(row.label)}
-                    nameRefs={nameRefs}
-                    valueRefs={valueRefs}
-                    mode={mode}
-                    editing={editingId === row.id}
-                    onStartEditing={setEditingId}
-                    readOnly={readOnly}
                     error={errors?.[row.id]}
                     reordered={reorderedIds?.has(row.id) ?? false}
+                    changedElsewhere={changedElsewhereIds?.has(row.id) ?? false}
                     autoFocusValue={
                       focusRequest?.field === 'value' && focusRequest.rowId === row.id
                     }
-                    changedElsewhere={changedElsewhereIds?.has(row.id) ?? false}
-                    {...rowCallbacks}
+                    registerNameRef={registerNameRef}
+                    registerValueRef={registerValueRef}
+                    focusNameCell={focusNameCell}
+                    focusNextOrAdd={focusNextOrAdd}
+                    mode={mode}
+                    editing={editingId === row.id}
+                    onStartEditing={handleStartEditing}
+                    readOnly={readOnly}
+                    onUpdateRow={onUpdateRow}
+                    onMoveRow={onMoveRow}
+                    onDuplicateRow={onDuplicateRow}
+                    onRemoveRow={onRemoveRow}
+                    onUndoRemove={onUndoRemove}
                   />
                 ))}
                 {dropProvided.placeholder}
@@ -358,4 +372,4 @@ function FieldAttributeTable({
       ) : null}
     </Stack>
   );
-}
+});

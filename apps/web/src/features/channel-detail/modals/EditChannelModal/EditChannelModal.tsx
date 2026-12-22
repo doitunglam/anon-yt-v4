@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Badge,
   Button,
@@ -19,15 +19,14 @@ import { AttributeTable } from '../../components/AttributeTable';
 import { keepFocusedInView } from '../../model/channelDetailForm';
 import { plural } from '../../model/channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from '../../model/touch';
-import { useDescriptionEditor } from '../../hooks/useDescriptionEditor';
 import type { ChannelWrites } from '../../hooks/useChannelWrites';
+import { useDescriptionEditor } from '../../hooks/useDescriptionEditor';
 import type { PassivePlanCommit } from '../../hooks/usePassivePlanCommit';
 import { EDITOR_FORM } from '../editorForm';
 
 export interface EditChannelModalProps {
   channel: ChannelDetail;
   opened: boolean;
-  channelId: string;
   writePending: boolean;
   writes: ChannelWrites;
   passive: PassivePlanCommit;
@@ -37,6 +36,107 @@ export interface EditChannelModalProps {
   /** Closes the Modal for real: no draft is left to discard. */
   onClose: () => void;
 }
+
+interface BasicsInputHandlers {
+  onChange: (event: unknown) => void;
+  onFocus: () => void;
+  onBlur: () => void;
+}
+
+interface EditChannelBasicsProps {
+  name: string;
+  language: string;
+  description: string;
+  nameChangedElsewhere: boolean;
+  languageChangedElsewhere: boolean;
+  descriptionChangedElsewhere: boolean;
+  writePending: boolean;
+  getInputHandlers: (key: 'name' | 'language' | 'description') => BasicsInputHandlers;
+}
+
+function ChangedElsewhereBadge(): ReactNode {
+  return (
+    <Badge
+      variant="light"
+      color="yellow"
+      radius="sm"
+      tt="none"
+      data-testid={TID.changedElsewhereBadge}
+    >
+      Changed elsewhere
+    </Badge>
+  );
+}
+
+const EditChannelBasics = memo(function EditChannelBasics({
+  name,
+  language,
+  description,
+  nameChangedElsewhere,
+  languageChangedElsewhere,
+  descriptionChangedElsewhere,
+  writePending,
+  getInputHandlers,
+}: EditChannelBasicsProps): ReactNode {
+  const nameHandlers = getInputHandlers('name');
+  const languageHandlers = getInputHandlers('language');
+  const descriptionHandlers = getInputHandlers('description');
+
+  return (
+    <Stack gap="sm">
+      <Title order={3} size="h5">
+        Basics
+      </Title>
+      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <Stack gap="xs" data-testid={TID.formFieldWrapper}>
+          <TextInput
+            label={UI.channelDetailNameInput.name}
+            value={name}
+            readOnly={writePending}
+            onChange={nameHandlers.onChange}
+            onFocus={nameHandlers.onFocus}
+            onBlur={nameHandlers.onBlur}
+            required
+            {...TOUCH}
+            {...TOUCH_INPUT}
+          />
+          {nameChangedElsewhere ? <ChangedElsewhereBadge /> : null}
+        </Stack>
+        <Stack gap="xs" data-testid={TID.formFieldWrapper}>
+          <TextInput
+            label={UI.channelDetailLanguageInput.name}
+            value={language}
+            readOnly={writePending}
+            onChange={languageHandlers.onChange}
+            onFocus={languageHandlers.onFocus}
+            onBlur={languageHandlers.onBlur}
+            required
+            spellCheck={false}
+            {...TOUCH}
+            {...TOUCH_INPUT}
+          />
+          {languageChangedElsewhere ? <ChangedElsewhereBadge /> : null}
+        </Stack>
+      </SimpleGrid>
+
+      <Stack gap="xs" data-testid={TID.formFieldWrapper}>
+        <Textarea
+          label={UI.channelDetailDescriptionInput.name}
+          value={description}
+          readOnly={writePending}
+          onChange={descriptionHandlers.onChange}
+          onFocus={descriptionHandlers.onFocus}
+          onBlur={descriptionHandlers.onBlur}
+          autosize
+          minRows={3}
+          {...TOUCH}
+          {...TOUCH_INPUT}
+        />
+        {descriptionChangedElsewhere ? <ChangedElsewhereBadge /> : null}
+      </Stack>
+    </Stack>
+  );
+});
 
 /**
  * The unified editor for a channel's `Basics` and `Channel fields` (`RULE-edit-in-modal`,
@@ -51,7 +151,6 @@ export interface EditChannelModalProps {
 export function EditChannelModal({
   channel,
   opened,
-  channelId,
   writePending,
   writes,
   passive,
@@ -59,9 +158,18 @@ export function EditChannelModal({
   onFocusFieldHandled,
   onClose,
 }: EditChannelModalProps): ReactNode {
-  // The draft lives here, not in the page: a keystroke re-renders this modal, never the page behind
-  // it (its cards, plan and other modals).
-  const editor = useDescriptionEditor(channel, channelId, writes, passive);
+  const editor = useDescriptionEditor(channel, channel.id, writes, passive);
+  const inputPropsRef = useRef(editor.inputProps);
+  inputPropsRef.current = editor.inputProps;
+  const getInputHandlers = useCallback(
+    (key: 'name' | 'language' | 'description'): BasicsInputHandlers => ({
+      onChange: (event) => inputPropsRef.current(key).onChange(event),
+      onFocus: () => inputPropsRef.current(key).onFocus(),
+      onBlur: () => inputPropsRef.current(key).onBlur(),
+    }),
+    [],
+  );
+
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const lastFocusedKeyRef = useRef<string | null>(null);
 
@@ -115,19 +223,6 @@ export function EditChannelModal({
 
   const keepEditing = () => setConfirmDiscard(false);
 
-  const changedElsewhereBadge = (key: string) =>
-    editor.changedElsewhere(key) ? (
-      <Badge
-        variant="light"
-        color="yellow"
-        radius="sm"
-        tt="none"
-        data-testid={TID.changedElsewhereBadge}
-      >
-        Changed elsewhere
-      </Badge>
-    ) : null;
-
   return (
     <EditorModal
       opened={opened}
@@ -143,51 +238,16 @@ export function EditChannelModal({
         <Stack gap="lg">
           {!focusFieldKey ? <FocusTrap.InitialFocus /> : null}
 
-          <Stack gap="sm">
-            <Title order={3} size="h5">
-              Basics
-            </Title>
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              <Stack gap={4} data-testid={TID.formFieldWrapper}>
-                <TextInput
-                  label={UI.channelDetailNameInput.name}
-                  value={editor.draftOf('name')}
-                  readOnly={writePending}
-                  {...editor.inputProps('name')}
-                  required
-                  {...TOUCH}
-                  {...TOUCH_INPUT}
-                />
-                {changedElsewhereBadge('name')}
-              </Stack>
-              <Stack gap={4} data-testid={TID.formFieldWrapper}>
-                <TextInput
-                  label={UI.channelDetailLanguageInput.name}
-                  value={editor.draftOf('language')}
-                  readOnly={writePending}
-                  {...editor.inputProps('language')}
-                  required
-                  {...TOUCH}
-                  {...TOUCH_INPUT}
-                />
-                {changedElsewhereBadge('language')}
-              </Stack>
-            </SimpleGrid>
-
-            <Stack gap={4} data-testid={TID.formFieldWrapper}>
-              <Textarea
-                label={UI.channelDetailDescriptionInput.name}
-                value={editor.draftOf('description')}
-                readOnly={writePending}
-                {...editor.inputProps('description')}
-                autosize
-                minRows={3}
-                {...TOUCH}
-                {...TOUCH_INPUT}
-              />
-              {changedElsewhereBadge('description')}
-            </Stack>
-          </Stack>
+          <EditChannelBasics
+            name={editor.draftOf('name')}
+            language={editor.draftOf('language')}
+            description={editor.draftOf('description')}
+            nameChangedElsewhere={editor.changedElsewhere('name')}
+            languageChangedElsewhere={editor.changedElsewhere('language')}
+            descriptionChangedElsewhere={editor.changedElsewhere('description')}
+            writePending={writePending}
+            getInputHandlers={getInputHandlers}
+          />
 
           <Stack gap="sm">
             <Title order={3} size="h5">
@@ -214,7 +274,7 @@ export function EditChannelModal({
               changedElsewhereIds={editor.changedElsewhereIds}
               conflict={editor.conflict}
               loadingLatest={editor.loadingLatest}
-              onLoadLatest={() => void editor.loadLatest()}
+              onLoadLatest={editor.loadLatest}
             />
           </Stack>
 

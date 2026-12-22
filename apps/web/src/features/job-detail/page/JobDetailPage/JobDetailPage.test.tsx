@@ -379,4 +379,117 @@ describe('JobDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
   });
+
+  it('[P4-R7] links an episode run to its episode and hides Approve, Reject, and Cancel', async () => {
+    const stream = createControlledEventStream();
+    const { client, spies } = createMockApiClient({
+      jobsGet: async (input) => ({
+        runId: input.runId,
+        kind: 'episode',
+        episodeId: 'ep_1',
+        status: 'awaiting_approval',
+        prompt: 'episode:ep_1:investigation',
+        createdAt: '2026-11-29T10:00:00Z',
+        updatedAt: '2026-11-29T10:00:01Z',
+      }),
+      jobsEvents: async () => stream.iterable,
+    });
+
+    renderJobDetail('run-episode-approval', client);
+
+    act(() => {
+      stream.push(
+        makeEvent({
+          runId: 'run-episode-approval',
+          seq: 0,
+          traceId: 'trace-ep',
+          ts: '2026-11-29T10:00:00Z',
+          type: 'awaiting_approval',
+          prompt: 'Approve the episode step?',
+          interruptId: 'int-ep',
+        }),
+      );
+    });
+
+    // The episode page owns the decision, so the job page only links to it.
+    const openEpisode = await screen.findByRole('link', { name: 'Open episode' });
+    expect(openEpisode).toHaveAttribute('href', '/episodes/ep_1');
+    expect(screen.queryByRole('region', { name: 'Approval required' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(spies.jobsApprove).not.toHaveBeenCalled();
+  });
+
+  it('[P4-R7] offers no Cancel for a running episode run and keeps the episode link', async () => {
+    const stream = createControlledEventStream();
+    const { client } = createMockApiClient({
+      jobsGet: async (input) => ({
+        runId: input.runId,
+        kind: 'episode',
+        episodeId: 'ep_2',
+        status: 'running',
+        prompt: 'episode:ep_2:script',
+        createdAt: '2026-11-29T10:00:00Z',
+        updatedAt: '2026-11-29T10:00:01Z',
+      }),
+      jobsEvents: async () => stream.iterable,
+    });
+
+    renderJobDetail('run-episode-running', client);
+
+    act(() => {
+      stream.push(
+        makeEvent({
+          runId: 'run-episode-running',
+          seq: 0,
+          traceId: 'trace-ep',
+          ts: '2026-11-29T10:00:00Z',
+          type: 'running',
+        }),
+      );
+    });
+
+    const openEpisode = await screen.findByRole('link', { name: 'Open episode' });
+    expect(openEpisode).toHaveAttribute('href', '/episodes/ep_2');
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
+
+  it('[P4-R7] shows neither the episode link nor the decision controls when the episode is gone', async () => {
+    const stream = createControlledEventStream();
+    const { client } = createMockApiClient({
+      jobsGet: async (input) => ({
+        runId: input.runId,
+        kind: 'episode',
+        episodeId: null,
+        status: 'awaiting_approval',
+        prompt: 'episode:deleted-ep:investigation',
+        createdAt: '2026-11-29T10:00:00Z',
+        updatedAt: '2026-11-29T10:00:01Z',
+      }),
+      jobsEvents: async () => stream.iterable,
+    });
+
+    renderJobDetail('run-episode-deleted', client);
+
+    act(() => {
+      stream.push(
+        makeEvent({
+          runId: 'run-episode-deleted',
+          seq: 0,
+          traceId: 'trace-ep',
+          ts: '2026-11-29T10:00:00Z',
+          type: 'awaiting_approval',
+          prompt: 'Approve the episode step?',
+          interruptId: 'int-ep-gone',
+        }),
+      );
+    });
+
+    await screen.findByText('#0');
+    expect(screen.queryByRole('link', { name: 'Open episode' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
 });

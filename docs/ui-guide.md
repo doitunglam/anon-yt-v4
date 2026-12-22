@@ -87,6 +87,11 @@ Use Mantine `Title` and `Text` exclusively (nothing under `12.5px`):
 - **Spacing:** use Mantine scale tokens (`xs` = 10px, `sm` = 12px, `md` = 16px, `lg` = 20px, `xl` = 32px) via `gap`, `p`, `m`, `px`, `py`, `mt`, `mb`.
 - **Page ground vs surface:** `AppShell.Main` sits on a dedicated theme-token page ground (cool paper in light, blue-biased near-black in dark) while `Card`, `Modal`, and `Menu` sit on the raised surface token with `withBorder` and **no resting drop shadow** (only floating overlays — `Menu`, `Popover`, `Modal`, `Toast` — carry elevation).
 - **Radius family ("soft"):** `6px` (`xs` / controls & buttons), `10px` (`sm` / rows & inputs), `14px` (`md` / cards, `defaultRadius: 'md'`), `18px` (`lg` / modals & large avatar tiles).
+- **No touching or mismatched radii (`RULE-no-touching-radii`):**
+  - **Adjacent:** two visible rounded surfaces at rest (cards, rows, pills, badges, buttons, inputs, code chips, bordered boxes, focus/hit circles) never touch or nearly touch. Keep at least the spacing token `xs` between them, or join them as one group (`Button.Group`, `SegmentedControl`, `Input` sections) with square inner corners at the seam and rounded outer ends only. Subtle `IconAction`s have no visible surface at rest, so they are exempt at rest (hover/focus backgrounds show on one control at a time); use `gap="xs"` from `sm` up and keep the 44px invisible hit tracks below `sm`.
+  - **Nested:** a rounded element inside a rounded container either has visible padding with inner radius = `max(0, outer radius − padding)` (concentric), or sits flush and takes the outer radius on the shared corners. Never use equal radii at a padding offset, and never place a rounded child flush against a different-radius parent edge. Full circles (status dots, circular `ThemeIcon`s, avatars, `StatusDot`) are exempt from concentricity; require only visible padding (`≥ xs`) between the circle and its container edge.
+  - **Edge-flush:** a surface that fills the viewport or its container edge-to-edge (full-screen phone modal, drawer, full-bleed card below `sm`) has square corners (`radius={0}`) on the flush sides.
+  - **Never double-frame** one value: no bordered rounded box around another rounded chip (e.g. a `Code` inside a bordered box). Use one frame.
 - **Component defaults in `theme.ts`:**
   - `Button`: `defaultProps: { size: 'sm', radius: 'xs' }` (override to `mih={{ base: 44, sm: 'auto' }}` on mobile touch actions)
   - `Card`: `defaultProps: { withBorder: true, padding: 'md', radius: 'md' }` (no resting `shadow`)
@@ -238,6 +243,7 @@ Clickables use a pointer cursor, token-backed foreground/background/border colou
 - A shared `FadeClamp` exposes overflowing text through a fade cue and click/Enter expansion. Long lists and collapsed modal bodies have a bounded fade and `Show all` / `Show less` control; existing step and field disclosures use `Show more` / `Show less`. Never show unrequested counts.
 - Only the document scrolling element and an open modal's full-viewport root layer may scroll. The page behind remains fixed; desktop footer remains visible. No scrollable modal body, list or cell. Collapsed modal content fits the viewport.
 - Use `Menu` for overflow and row actions, `Tabs` for aspects, `Timeline` for pipelines and `Modal` for editors. Maximum layer depth is two; only one Modal unless using Modal.Stack. Destructive actions confirm in place.
+- **Inside press keeps open (`RULE-inside-press-keeps-open`):** An open or editing region (edit-mode row, expanded row/disclosure, popover, dropdown, inline editor) closes only on an explicit action: a pointer press outside the region, focus moving by keyboard to outside the region, `Escape`, or its own close/collapse control. A press anywhere inside the region — including read-only text, labels, previews, padding, and non-focusable children — never closes it. Decide "inside" by the pointer target or focus containment (`contains`), never by `blur` / `relatedTarget` alone, because pressing non-focusable content yields `relatedTarget: null`.
 - A page-level toast is the one floating overlay that is not a layer the owner opens: it signs in at the viewport's bottom-right corner from `sm` up (docked along the bottom of a phone below `sm`), never over the shell's header or navbar and never over a focused page control, and it takes the pointer rather than passing clicks through. Inside an open editor `Modal` it instead signs in to the dialog's reserved status band under its header, so it can never cover a control (`REQ-channel-015`, ui-checklist C4).
 
 ---
@@ -350,7 +356,7 @@ The app is a production desk for faceless YouTube channels. It should look like 
 
 - **Type:** self-hosted `@fontsource-variable/bricolage-grotesque` (`5.3.0`) for `headings.fontFamily` (`h1`, `h2`, `h3`), `@fontsource/instrument-sans` (`5.3.0`) for `fontFamily`, and `@fontsource/jetbrains-mono` (`5.3.0`) for `fontFamilyMonospace` (keys and code only).
 - **Scale:** `h1` `32px/1.1` weight `750` tracking `-0.025em`; `h2` `19px/1.25` weight `650`; `h3` `16px` weight `650`; body `15px/1.5`; meta `13px`. Nothing under `12.5px`: the type floor covers meta lines, legends, step counts, review switch labels, table headers, footer counts and plan-problem badges, and is checked on the rendered page by the oracle `expectMinFontSize(page, label, { minPx: 12.5 })` (`apps/web/e2e/support/oracles.ts`, `REQ-channel-036.S4`). Sentence case everywhere (`Production plan`, not `Outputs & Review Map`).
-- **Radius family ("soft"):** `6px` (controls), `10px` (rows, inputs), `14px` (cards), `18px` (modals, large avatar tiles).
+- **Radius family ("soft"):** `6px` (controls), `10px` (rows, inputs), `14px` (cards), `18px` (modals, large avatar tiles); follow `RULE-no-touching-radii` (§2: no adjacent touching rounded corners, concentric or flush nested radii, square corners on edge-flush surfaces, no double-framed values).
 - **Subject details as content:** Each channel has an avatar tile and each output kind has its own Phosphor icon; omit unrequested counts.
 - **Banned (slop list):** grey pills for everything; all-caps micro-badges; a card per paragraph; resting drop shadows on cards; decorative gradients (the avatar tile is the only gradient); three or more adjacent icon buttons in a row (use a row `Menu`); a `Menu` holding only one or two items (show them as icons); `Move up` / `Move down` controls (drag instead); emoji; violet/lavender accents.
 
@@ -386,7 +392,7 @@ Repeated rows in each list have equal height at rest (±1px), including output r
 - **Checks mode:** Extend the same `AttributeTable` for one editable row per check; the last row is `Add check`, and each row has a drag grip and one inline trash `Remove check <n>` (no menu). Saving persists the non-empty row values in order.
 - **Table mechanics (both modes):**
   - **At rest** every cell is one line at the same height, vertically centred; text that overflows ends in an ellipsis. No fade, no `Show all`, no expand/collapse control.
-  - **Edit mode:** clicking a row (or tabbing into one of its fields) expands that row: all fields wrap to their full content, every cell aligns to the **top**, and kind + mono key appear underneath. One row is in edit mode at a time; focus leaving the table returns it to rest.
+  - **Edit mode (`RULE-inside-press-keeps-open`):** clicking a row (including any read-only part of a row at rest, such as a label, cell padding, or badge — excluding drag and row-action buttons) or tabbing into one of its fields expands that row: all fields wrap to their full content, every cell aligns to the **top**, and kind + mono key appear underneath. One row is in edit mode at a time; a press inside the editing row (including read-only text, `Key agents see`, labels, padding, and non-focusable children) keeps it in edit mode. The row returns to rest only on a pointer press outside the table (or in another row), keyboard focus moving outside the table, or `Escape`.
   - Reorder rows by dragging the grip (`RULE-reorder`); no `Move up` / `Move down`.
   - `+ Add field` is the table's last row; pressing `Enter` (without `Shift`, on non-`lines` rows) in the last row's `Value` cell appends a new row and focuses its `Name` input.
   - `Remove` is soft: the row collapses to `"<name> will be removed when you save · Undo"` until save (or removes immediately if the row is brand-new and blank).
@@ -462,3 +468,32 @@ A **passive submit** is any control whose change is saved without a submit butto
 - The batch lives in the feature write hook (`RULE-single-writer`): for a channel, `usePassivePlanCommit` beside `useChannelWrites`. Components call `edit(plan => nextPlan)`; they never call a mutation or set a timer themselves.
 - The page renders the **view** state (server state with the pending draft applied, plus anything derived from it such as the review map), never the raw cache, while a draft exists.
 - Tests drive the timer with fake timers: N passive changes inside 250 ms → exactly one request whose body has all N changes; a change during an in-flight request → a second request after the first settles; an explicit save with a waiting draft → the draft request first; a failure → server state restored plus one error toast; no toast on success.
+
+## 14. Video dialog classifications, preview readiness & non-applicable rules (`P4-R1`–`P4-R7`)
+
+Extends Studio desk rules for Stage 4 Video (`/channels/$channelId/series/$seriesId` `PlannedEpisodesCard`, `/episodes/$episodeId`, and `/settings`).
+
+### Video dialog classifications (`RULE-dialog-save`)
+
+| Dialog      | Job                       | On success                                                                                                                        |
+| ----------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Rework step | Trigger / creation        | Close; bottom-right page toast `Rework started`; refresh `episodes.get` / `episodes.composition` and focus `EpisodeActivityZone`. |
+| Edit fields | Multi-section entity edit | Stay open in clean `No changes` state (`Save fields` disabled); `ToastSlot` toast `Episode fields saved`; refresh episode fields. |
+
+- **No confirmation modal for `Cancel`:** `Cancel` on `waiting`, `producing`, or `held` episodes is reversible (`Produce` remains available on `cancelled` episodes), so it executes directly via `useActionToast` (`Cancelling episode…` → `Episode cancelled`).
+- **No delete action on Episode detail:** Stage 4 has no `episodes.delete` endpoint; `EntityHeader` omits `Delete episode…`.
+- **Failure behaviour:** On any failure (`CONFLICT`, validation, network), both `Rework step` and `Edit fields` stay open with the user's draft preserved, show a persistent specific error in `ToastSlot`, and re-read server state (`episodes.get` / `channels.getFieldValues`). Untouched rows in `Edit fields` follow server refreshes while dirty rows keep the owner's input (`P2-R8`).
+
+### Preview readiness contract (`data-preview-painted`)
+
+Extends the Playbook PR #9 readiness contract (`MovePreviewComposition` + `apps/web/visual/engine_scripts/onReady.cjs`) to `@aio/video` (`packages/video`) and `EpisodePlayer`:
+
+1. **`EpisodePlayer` frame wrapper:** sets `data-preview-frame` and `data-preview-buffering="true|false"` (driven by `@remotion/player`'s `waiting` and `resume` events) and passes `spaceKeyToPlayOrPause={false}` so mounting the player never steals keyboard focus.
+2. **`EpisodeComposition` (`@aio/video`):** root `<AbsoluteFill>` carries `data-preview-composition` and `data-preview-content`, and sets `data-preview-painted="true"` inside `useLayoutEffect` after `document.fonts?.ready` resolves once visible content and at least one `[data-beat]` marker have painted in the active frame (supporting both frame `0` and non-zero `initialFrame` stories such as `MidCutWithFillAndBeatMarker`).
+3. **Shared `MovePreviewComposition` (`@aio/video`):** moving `MovePreviewComposition` into `packages/video` MUST preserve `data-preview-composition`, `data-preview-content`, and `data-preview-painted="true"` so Stage 3 Playbook visual captures continue to pass `onReady.cjs`.
+
+### Non-applicable Studio desk patterns on Episode routes
+
+- **No pipeline review switch (`D17`/`D18`) and no `RULE-passive-submit`:** An episode's steps and output approvers are snapshotted from the channel's output plan when each step starts (`REQ-video-005` M1); there are no per-episode pipeline gate switches, no output drag-reorder handles, and no 250 ms debounced passive writes on `/episodes/$episodeId` or `/settings`. (Reconfiguring review gates lives on `/channels/$channelId` `Production plan`.)
+- **No row overflow `Menu` (`RULE-row-actions`):** `PlannedEpisodesCard` (at most `Produce` + pitch toggle), `Steps` output rows (at most `Approve` + expand toggle), and `Cuts` rows (expand toggle + `Move` link) each have ≤ 2 actions and never render a 3-item `Menu`.
+- **Route & status decisions (`P4-R1`–`P4-R7`):** `/episodes/$episodeId` syncs `UI.channelSwitcher` and `UI.seriesNav` after `episodes.get` resolves (`P4-R1`); `PlannedEpisodesCard` and `EpisodeDetailPage` share one dot-form status pill (`Planned`, `Waiting · Nth in line` / `Waiting`, `Producing`, `Waiting for review`, `Failed`, `Cancelled`, `Done`; `P4-R2`); `PlannedEpisodesCard` rows use a flat sibling grid (`P4-R3`); `Download draft` shows when `content.draft.path` exists and `status` is `proposed` or `approved` (`P4-R6`); `episode` runs use `runs.kind = 'episode'` + `episodeId` and are refused with `CONFLICT` on `jobs.approve`/`jobs.cancel`, with `JobDetailPage` showing `Open episode` (`P4-R7`).

@@ -34,8 +34,22 @@ export default defineConfig({
         test: {
           name: 'e2e',
           include: ['test/e2e/**/*.e2e-spec.ts'],
-          exclude: [...configDefaults.exclude, 'test/e2e/queue-isolation.e2e-spec.ts'],
+          exclude: [
+            ...configDefaults.exclude,
+            'test/e2e/queue-isolation.e2e-spec.ts',
+            'test/e2e/video.e2e-spec.ts',
+            'test/e2e/video-jobs-guard.e2e-spec.ts',
+          ],
           sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        test: {
+          name: 'video-queue-e2e',
+          include: ['test/e2e/video.e2e-spec.ts', 'test/e2e/video-jobs-guard.e2e-spec.ts'],
+          // Both files assert on the shared singleton `episode-admit` jobId on Redis.
+          fileParallelism: false,
+          sequence: { groupOrder: 1 },
         },
       },
       {
@@ -44,7 +58,7 @@ export default defineConfig({
           include: ['test/e2e/queue-isolation.e2e-spec.ts'],
           // One file, and no sibling: nothing else may run while the queue is being read.
           fileParallelism: false,
-          sequence: { groupOrder: 1 },
+          sequence: { groupOrder: 2 },
         },
       },
     ],

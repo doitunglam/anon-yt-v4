@@ -12,10 +12,12 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ChannelsIndexRouteImport } from './routes/channels/index'
 import { Route as ChannelsChannelIdRouteImport } from './routes/channels/$channelId'
+import { Route as EpisodesEpisodeIdRouteImport } from './routes/episodes/$episodeId'
 import { Route as JobsIndexRouteImport } from './routes/jobs/index'
 import { Route as JobsRunIdRouteImport } from './routes/jobs/$runId'
 import { Route as PlaybookIndexRouteImport } from './routes/playbook/index'
 import { Route as PlaybookMoveIdRouteImport } from './routes/playbook/$moveId'
+import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as ChannelsChannelIdSeriesRouteImport } from './routes/channels/$channelId_.series_'
 import { Route as ChannelsChannelIdSeriesSeriesIdRouteImport } from './routes/channels/$channelId_.series.$seriesId'
 
@@ -32,6 +34,11 @@ const ChannelsIndexRoute = ChannelsIndexRouteImport.update({
 const ChannelsChannelIdRoute = ChannelsChannelIdRouteImport.update({
   id: '/channels/$channelId',
   path: '/channels/$channelId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EpisodesEpisodeIdRoute = EpisodesEpisodeIdRouteImport.update({
+  id: '/episodes/$episodeId',
+  path: '/episodes/$episodeId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JobsIndexRoute = JobsIndexRouteImport.update({
@@ -54,6 +61,11 @@ const PlaybookMoveIdRoute = PlaybookMoveIdRouteImport.update({
   path: '/playbook/$moveId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChannelsChannelIdSeriesRoute = ChannelsChannelIdSeriesRouteImport.update({
   id: '/channels/$channelId_/series_',
   path: '/channels/$channelId/series',
@@ -69,22 +81,26 @@ const ChannelsChannelIdSeriesSeriesIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/channels/$channelId': typeof ChannelsChannelIdRoute
+  '/episodes/$episodeId': typeof EpisodesEpisodeIdRoute
   '/jobs/$runId': typeof JobsRunIdRoute
   '/playbook/$moveId': typeof PlaybookMoveIdRoute
   '/channels/': typeof ChannelsIndexRoute
   '/jobs/': typeof JobsIndexRoute
   '/playbook/': typeof PlaybookIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/channels/$channelId/series': typeof ChannelsChannelIdSeriesRoute
   '/channels/$channelId/series/$seriesId': typeof ChannelsChannelIdSeriesSeriesIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/channels/$channelId': typeof ChannelsChannelIdRoute
+  '/episodes/$episodeId': typeof EpisodesEpisodeIdRoute
   '/jobs/$runId': typeof JobsRunIdRoute
   '/playbook/$moveId': typeof PlaybookMoveIdRoute
   '/channels': typeof ChannelsIndexRoute
   '/jobs': typeof JobsIndexRoute
   '/playbook': typeof PlaybookIndexRoute
+  '/settings': typeof SettingsIndexRoute
   '/channels/$channelId/series': typeof ChannelsChannelIdSeriesRoute
   '/channels/$channelId/series/$seriesId': typeof ChannelsChannelIdSeriesSeriesIdRoute
 }
@@ -92,11 +108,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/channels/$channelId': typeof ChannelsChannelIdRoute
+  '/episodes/$episodeId': typeof EpisodesEpisodeIdRoute
   '/jobs/$runId': typeof JobsRunIdRoute
   '/playbook/$moveId': typeof PlaybookMoveIdRoute
   '/channels/': typeof ChannelsIndexRoute
   '/jobs/': typeof JobsIndexRoute
   '/playbook/': typeof PlaybookIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/channels/$channelId_/series_': typeof ChannelsChannelIdSeriesRoute
   '/channels/$channelId_/series/$seriesId': typeof ChannelsChannelIdSeriesSeriesIdRoute
 }
@@ -105,33 +123,39 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/channels/$channelId'
+    | '/episodes/$episodeId'
     | '/jobs/$runId'
     | '/playbook/$moveId'
     | '/channels/'
     | '/jobs/'
     | '/playbook/'
+    | '/settings/'
     | '/channels/$channelId/series'
     | '/channels/$channelId/series/$seriesId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/channels/$channelId'
+    | '/episodes/$episodeId'
     | '/jobs/$runId'
     | '/playbook/$moveId'
     | '/channels'
     | '/jobs'
     | '/playbook'
+    | '/settings'
     | '/channels/$channelId/series'
     | '/channels/$channelId/series/$seriesId'
   id:
     | '__root__'
     | '/'
     | '/channels/$channelId'
+    | '/episodes/$episodeId'
     | '/jobs/$runId'
     | '/playbook/$moveId'
     | '/channels/'
     | '/jobs/'
     | '/playbook/'
+    | '/settings/'
     | '/channels/$channelId_/series_'
     | '/channels/$channelId_/series/$seriesId'
   fileRoutesById: FileRoutesById
@@ -139,11 +163,13 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ChannelsChannelIdRoute: typeof ChannelsChannelIdRoute
+  EpisodesEpisodeIdRoute: typeof EpisodesEpisodeIdRoute
   JobsRunIdRoute: typeof JobsRunIdRoute
   PlaybookMoveIdRoute: typeof PlaybookMoveIdRoute
   ChannelsIndexRoute: typeof ChannelsIndexRoute
   JobsIndexRoute: typeof JobsIndexRoute
   PlaybookIndexRoute: typeof PlaybookIndexRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
   ChannelsChannelIdSeriesRoute: typeof ChannelsChannelIdSeriesRoute
   ChannelsChannelIdSeriesSeriesIdRoute: typeof ChannelsChannelIdSeriesSeriesIdRoute
 }
@@ -169,6 +195,13 @@ declare module '@tanstack/react-router' {
       path: '/channels/$channelId'
       fullPath: '/channels/$channelId'
       preLoaderRoute: typeof ChannelsChannelIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/episodes/$episodeId': {
+      id: '/episodes/$episodeId'
+      path: '/episodes/$episodeId'
+      fullPath: '/episodes/$episodeId'
+      preLoaderRoute: typeof EpisodesEpisodeIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/jobs/': {
@@ -199,6 +232,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlaybookMoveIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/channels/$channelId_/series_': {
       id: '/channels/$channelId_/series_'
       path: '/channels/$channelId/series'
@@ -219,11 +259,13 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ChannelsChannelIdRoute: ChannelsChannelIdRoute,
+  EpisodesEpisodeIdRoute: EpisodesEpisodeIdRoute,
   JobsRunIdRoute: JobsRunIdRoute,
   PlaybookMoveIdRoute: PlaybookMoveIdRoute,
   ChannelsIndexRoute: ChannelsIndexRoute,
   JobsIndexRoute: JobsIndexRoute,
   PlaybookIndexRoute: PlaybookIndexRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
   ChannelsChannelIdSeriesRoute: ChannelsChannelIdSeriesRoute,
   ChannelsChannelIdSeriesSeriesIdRoute: ChannelsChannelIdSeriesSeriesIdRoute,
 }

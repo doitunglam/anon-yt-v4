@@ -4,6 +4,7 @@ import { Alert, Group, Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { ChartLineIcon, FlaskIcon, TranslateIcon } from '@phosphor-icons/react';
 import { useApi } from '../../../../shared/api';
+import { useAssistantItem } from '../../../../shared/assistant/item-registry';
 import { CategoryText } from '../../../../shared/ui';
 import { EntityHeader } from '../../../../shared/ui';
 import { deriveChannelStatus } from '../../../../shared/ui';
@@ -67,6 +68,19 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   const presetsQuery = useQuery(orpc.channels.listPresets.queryOptions());
 
   const channel = channelQuery.data;
+  useAssistantItem(
+    channel
+      ? {
+          kind: 'channel',
+          id: channel.id,
+          title: channel.name,
+          request: 'Tighten the channel description',
+          fieldLabels: Object.fromEntries(
+            channel.fieldDefinitions.map((def) => [def.key, def.label]),
+          ),
+        }
+      : null,
+  );
   const [confirmDelete, confirmDeleteToggle] = useDisclosure(false);
   const [addOutputOpen, addOutputToggle] = useDisclosure(false);
   const [editFieldsOpen, editFieldsToggle] = useDisclosure(false);
@@ -196,7 +210,6 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
 
       <EditChannelModal
         channel={channel}
-        channelId={channelId}
         opened={editChannelOpen}
         writePending={writePending}
         writes={writes}

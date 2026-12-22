@@ -16,10 +16,16 @@ import {
   PlaybookConflictError,
 } from '../domain/playbook.js';
 import {
+  EpisodeRunManagedOnEpisodePageError,
   PlaybookRunManagedOnPlaybookPageError,
   RunNotFoundError,
   SeriesRunManagedOnSeriesPageError,
 } from '../domain/run.js';
+import {
+  AssistantConflictError,
+  AssistantNotFoundError,
+  AssistantValidationError,
+} from '../domain/assistant.js';
 import {
   InvalidSeriesInputError,
   SeriesNotFoundError,
@@ -33,7 +39,8 @@ export function rethrowAsOrpcError(error: unknown): never {
     error instanceof ChannelNotFoundError ||
     error instanceof SeriesNotFoundError ||
     error instanceof MoveNotFoundError ||
-    error instanceof MoveVersionNotFoundError
+    error instanceof MoveVersionNotFoundError ||
+    error instanceof AssistantNotFoundError
   ) {
     throw new ORPCError('NOT_FOUND', { message: error.message });
   }
@@ -41,7 +48,8 @@ export function rethrowAsOrpcError(error: unknown): never {
     error instanceof ChannelRequestConflictError ||
     error instanceof ChannelChangedError ||
     error instanceof OutputPlanChangedError ||
-    error instanceof FieldDefinitionsChangedError
+    error instanceof FieldDefinitionsChangedError ||
+    error instanceof AssistantConflictError
   ) {
     throw new ORPCError('CONFLICT', { message: error.message });
   }
@@ -51,7 +59,8 @@ export function rethrowAsOrpcError(error: unknown): never {
     error instanceof InvalidFieldValueError ||
     error instanceof InvalidSeriesInputError ||
     error instanceof SeriesPlanNotReadyError ||
-    error instanceof InvalidPlaybookInputError
+    error instanceof InvalidPlaybookInputError ||
+    error instanceof AssistantValidationError
   ) {
     throw new ORPCError('BAD_REQUEST', { message: error.message });
   }
@@ -59,7 +68,8 @@ export function rethrowAsOrpcError(error: unknown): never {
     error instanceof SeriesPlanConflictError ||
     error instanceof PlaybookConflictError ||
     error instanceof SeriesRunManagedOnSeriesPageError ||
-    error instanceof PlaybookRunManagedOnPlaybookPageError
+    error instanceof PlaybookRunManagedOnPlaybookPageError ||
+    error instanceof EpisodeRunManagedOnEpisodePageError
   ) {
     throw new ORPCError('CONFLICT', { message: error.message });
   }
@@ -75,11 +85,11 @@ function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
   );
 }
 
-async function* mapAsyncIterableErrors<T>(source: AsyncIterable<T>): AsyncGenerator<T> {
+async function* mapAsyncIterableErrors<T, TReturn = void>(
+  source: AsyncIterable<T, TReturn>,
+): AsyncGenerator<T, TReturn, void> {
   try {
-    for await (const item of source) {
-      yield item;
-    }
+    return yield* source;
   } catch (error) {
     rethrowAsOrpcError(error);
   }
@@ -115,7 +125,22 @@ export async function mapDomainErrorsMiddleware<T>({
   next: () => T | PromiseLike<T>;
 }): Promise<T> {
   try {
-    return await next();
+    const result = await next();
+    if (isAsyncIterable(result)) {
+      return mapAsyncIterableErrors(result) as unknown as T;
+    }
+    if (
+      typeof result === 'object' &&
+      result !== null &&
+      'output' in result &&
+      isAsyncIterable((result as { output?: unknown }).output)
+    ) {
+      return {
+        ...result,
+        output: mapAsyncIterableErrors((result as { output: AsyncIterable<unknown> }).output),
+      } as T;
+    }
+    return result;
   } catch (error) {
     rethrowAsOrpcError(error);
   }

@@ -1,5 +1,31 @@
 import { eventIterator, oc } from '@orpc/contract';
 import {
+  ApplyProposalInputSchema,
+  ApplyProposalOutputSchema,
+  AssistantStreamInputSchema,
+  AssistantThreadDetailSchema,
+  CancelAssistantTurnInputSchema,
+  CancelAssistantTurnOutputSchema,
+  DiscardProposalInputSchema,
+  DiscardProposalOutputSchema,
+  GetAssistantThreadInputSchema,
+  ListAssistantProposalsInputSchema,
+  ListAssistantProposalsOutputSchema,
+  ListCatalogueActionsOutputSchema,
+  ListOpenProposalsInputSchema,
+  ListOpenProposalsOutputSchema,
+  SendAssistantMessageInputSchema,
+  SendAssistantMessageOutputSchema,
+  SteerAssistantTurnInputSchema,
+  SteerAssistantTurnOutputSchema,
+  UndoActionInputSchema,
+  UndoActionOutputSchema,
+} from './assistant-schemas.js';
+import {
+  RunAssistantToolInputSchema,
+  RunAssistantToolOutputSchema,
+} from './assistant-tool-schemas.js';
+import {
   ChannelDetailSchema,
   CreateChannelInputSchema,
   DeleteChannelInputSchema,
@@ -15,6 +41,25 @@ import {
   UpdateOutputPlanInputSchema,
 } from './channel-schemas.js';
 import { AgentEventSchema } from './events.js';
+import {
+  ApproveEpisodeOutputInputSchema,
+  ApproveEpisodeOutputOutputSchema,
+  CancelEpisodeInputSchema,
+  CancelEpisodeOutputSchema,
+  EpisodeCompositionInputSchema,
+  EpisodeCompositionPropsSchema,
+  EpisodeDetailSchema,
+  EpisodeEventsInputSchema,
+  GetEpisodeInputSchema,
+  ProduceEpisodeInputSchema,
+  ProduceEpisodeOutputSchema,
+  ProductionSettingsSchema,
+  RetryEpisodeInputSchema,
+  RetryEpisodeOutputSchema,
+  ReworkEpisodeInputSchema,
+  ReworkEpisodeOutputSchema,
+  UpdateProductionSettingsInputSchema,
+} from './episode-schemas.js';
 import {
   ApproveMoveVersionInputSchema,
   ApproveMoveVersionOutputSchema,
@@ -397,6 +442,187 @@ export const contract = {
       })
       .input(ListMoveUsesInputSchema)
       .output(ListMoveUsesOutputSchema),
+  },
+  episodes: {
+    get: oc
+      .route({
+        method: 'GET',
+        path: '/episodes/{episodeId}',
+        summary:
+          'Get episode detail: status, line position, steps, outputs, cuts, and composition readiness',
+      })
+      .input(GetEpisodeInputSchema)
+      .output(EpisodeDetailSchema),
+    produce: oc
+      .route({
+        method: 'POST',
+        path: '/episodes/{episodeId}/produce',
+        summary: 'Start producing a planned or cancelled episode (queues admission)',
+      })
+      .input(ProduceEpisodeInputSchema)
+      .output(ProduceEpisodeOutputSchema),
+    approveOutput: oc
+      .route({
+        method: 'POST',
+        path: '/episodes/{episodeId}/outputs/{outputId}/approve',
+        summary: 'Approve a proposed owner output, releasing its step gate when it is the last',
+      })
+      .input(ApproveEpisodeOutputInputSchema)
+      .output(ApproveEpisodeOutputOutputSchema),
+    rework: oc
+      .route({
+        method: 'POST',
+        path: '/episodes/{episodeId}/steps/{step}/rework',
+        summary: 'Rework a started episode step, closing the active run and queueing a new one',
+      })
+      .input(ReworkEpisodeInputSchema)
+      .output(ReworkEpisodeOutputSchema),
+    retry: oc
+      .route({
+        method: 'POST',
+        path: '/episodes/{episodeId}/retry',
+        summary: 'Retry a transiently failed episode task on the same thread',
+      })
+      .input(RetryEpisodeInputSchema)
+      .output(RetryEpisodeOutputSchema),
+    cancel: oc
+      .route({
+        method: 'POST',
+        path: '/episodes/{episodeId}/cancel',
+        summary: 'Cancel a waiting, producing, or held episode and close its run',
+      })
+      .input(CancelEpisodeInputSchema)
+      .output(CancelEpisodeOutputSchema),
+    events: oc
+      .route({
+        method: 'GET',
+        path: '/episodes/{episodeId}/events',
+        summary: 'Stream episode production job events via SSE (resumable by seq)',
+      })
+      .input(EpisodeEventsInputSchema)
+      .output(eventIterator(AgentEventSchema)),
+    composition: oc
+      .route({
+        method: 'GET',
+        path: '/episodes/{episodeId}/composition',
+        summary: 'Composition props for the player and draft render, or null before cut-renders',
+      })
+      .input(EpisodeCompositionInputSchema)
+      .output(EpisodeCompositionPropsSchema.nullable()),
+  },
+  production: {
+    getSettings: oc
+      .route({
+        method: 'GET',
+        path: '/production/settings',
+        summary: 'Get production settings (episodes in production cap)',
+      })
+      .output(ProductionSettingsSchema),
+    updateSettings: oc
+      .route({
+        method: 'PUT',
+        path: '/production/settings',
+        summary: 'Update the episodes-in-production cap and admit waiting episodes',
+      })
+      .input(UpdateProductionSettingsInputSchema)
+      .output(ProductionSettingsSchema),
+  },
+  assistant: {
+    getThread: oc
+      .route({
+        method: 'GET',
+        path: '/assistant/threads/{threadId}',
+        summary: 'Read an assistant thread with its turns, messages, and proposals',
+      })
+      .input(GetAssistantThreadInputSchema)
+      .output(AssistantThreadDetailSchema),
+    sendMessage: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/threads/{threadId}/messages',
+        summary: 'Send an owner message: persists a queued turn and enqueues assistant:turn',
+      })
+      .input(SendAssistantMessageInputSchema)
+      .output(SendAssistantMessageOutputSchema),
+    cancelTurn: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/turns/{turnId}/cancel',
+        summary: 'Cancel a queued or running assistant turn and its run atomically',
+      })
+      .input(CancelAssistantTurnInputSchema)
+      .output(CancelAssistantTurnOutputSchema),
+    steerTurn: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/turns/{turnId}/steer',
+        summary: 'Queue an owner steering message for the next graph step of a running turn',
+      })
+      .input(SteerAssistantTurnInputSchema)
+      .output(SteerAssistantTurnOutputSchema),
+    stream: oc
+      .route({
+        method: 'GET',
+        path: '/assistant/runs/{runId}/stream',
+        summary: 'Stream assistant turn events via oRPC WebSocket (resumable by seq)',
+      })
+      .input(AssistantStreamInputSchema)
+      .output(eventIterator(AgentEventSchema)),
+    listProposals: oc
+      .route({
+        method: 'GET',
+        path: '/assistant/threads/{threadId}/proposals',
+        summary: 'List every proposal of an assistant thread with its actions',
+      })
+      .input(ListAssistantProposalsInputSchema)
+      .output(ListAssistantProposalsOutputSchema),
+    listOpenProposals: oc
+      .route({
+        method: 'GET',
+        path: '/assistant/proposals/open',
+        summary: 'List open proposals targeting an item, for Proposed change badges',
+      })
+      .input(ListOpenProposalsInputSchema)
+      .output(ListOpenProposalsOutputSchema),
+    applyProposal: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/proposals/{proposalId}/apply',
+        summary: 'Apply a held proposal through the domain application services (owner wins)',
+      })
+      .input(ApplyProposalInputSchema)
+      .output(ApplyProposalOutputSchema),
+    discardProposal: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/proposals/{proposalId}/discard',
+        summary: 'Discard an open proposal with zero domain writes',
+      })
+      .input(DiscardProposalInputSchema)
+      .output(DiscardProposalOutputSchema),
+    undoAction: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/actions/{actionId}/undo',
+        summary: 'Undo an applied quick-write action when its target is unchanged since',
+      })
+      .input(UndoActionInputSchema)
+      .output(UndoActionOutputSchema),
+    listActions: oc
+      .route({
+        method: 'GET',
+        path: '/assistant/catalogue',
+        summary: 'List the single action catalogue shared by the UI and assistant tools',
+      })
+      .output(ListCatalogueActionsOutputSchema),
+    runTool: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/tools/{actionId}',
+        summary: 'Execute one catalogue tool for a running assistant turn (the worker tool port)',
+      })
+      .input(RunAssistantToolInputSchema)
+      .output(RunAssistantToolOutputSchema),
   },
 };
 

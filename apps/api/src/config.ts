@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { queuePrefixFromEnv } from '@aio/agent-events';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
@@ -14,6 +15,7 @@ const optionalNonEmptyString = z.preprocess(
 );
 
 const ApiEnvSchema = z.object({
+  MEDIA_DIR: z.string().min(1).default('./.media'),
   API_PORT: PortSchema,
   WEB_PORT: PortSchema,
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
@@ -27,6 +29,7 @@ const ApiEnvSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === 'true'),
+  QUEUE_PREFIX: optionalNonEmptyString,
   npm_package_version: optionalNonEmptyString.default('0.0.1'),
 });
 
@@ -44,6 +47,7 @@ function loadEnv(): void {
 }
 
 export interface ApiConfig {
+  mediaDir: string;
   port: number;
   webPort: number;
   corsOrigins: string[];
@@ -59,6 +63,8 @@ export interface ApiConfig {
   otelDisabled: boolean;
   /** True under `NODE_ENV=test`: telemetry off even when an endpoint is configured. */
   testMode: boolean;
+  /** BullMQ key prefix for every queue this process enqueues onto (`bull` when unset). */
+  queuePrefix: string;
 }
 
 /**
@@ -73,6 +79,7 @@ export function loadConfig(env?: NodeJS.ProcessEnv): ApiConfig {
   const parsed = ApiEnvSchema.parse(env ?? process.env);
 
   return {
+    mediaDir: parsed.MEDIA_DIR,
     port: parsed.API_PORT,
     webPort: parsed.WEB_PORT,
     corsOrigins: [`http://localhost:${parsed.WEB_PORT}`, `http://127.0.0.1:${parsed.WEB_PORT}`],
@@ -85,5 +92,6 @@ export function loadConfig(env?: NodeJS.ProcessEnv): ApiConfig {
     otlpEndpoint: parsed.OTEL_EXPORTER_OTLP_ENDPOINT,
     otelDisabled: parsed.OTEL_SDK_DISABLED,
     testMode: parsed.NODE_ENV === 'test',
+    queuePrefix: queuePrefixFromEnv(parsed.QUEUE_PREFIX),
   };
 }

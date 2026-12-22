@@ -1,8 +1,6 @@
-import type { KeyboardEvent, ReactNode } from 'react';
-import { memo, useLayoutEffect, useRef, type RefObject } from 'react';
+import { memo, type KeyboardEvent } from 'react';
 import { Draggable } from '@hello-pangea/dnd';
 import {
-  Badge,
   Box,
   Button,
   Code,
@@ -12,20 +10,23 @@ import {
   Select,
   SimpleGrid,
   Text,
-  Textarea,
 } from '@mantine/core';
 import { CopyIcon, DotsSixVerticalIcon, TrashIcon } from '@phosphor-icons/react';
-import type { FieldFilledBy, FieldKind } from '@aio/contract';
+import type { FieldFilledBy, FieldKind, FieldLevel } from '@aio/contract';
 import { ActorAvatar, renderFilledByOption } from './AttributeActorOption';
-import { IconAction } from '../../../../shared/ui';
-import { TID, UI } from '../../../../shared/ui';
+import { IconAction, TID, UI } from '../../../../shared/ui';
 import {
   attributeRowState,
-  type AttributeTableProps,
   type AttributeRowDraft,
+  type AttributeTableProps,
 } from '../../model/attributeTableModel';
 import { TOUCH, TOUCH_INPUT } from '../../model/touch';
 import classes from './AttributeTable.module.css';
+import {
+  AttributeDescriptionCell,
+  AttributeNameCell,
+  AttributeValueCell,
+} from './AttributeTableCells';
 import { onGripKeyDown } from './gripKeyboard';
 
 const KIND_OPTIONS = [
@@ -43,67 +44,118 @@ const FILLED_BY_OPTIONS = [
   { value: 'ai', label: 'Agent' },
 ];
 
-/** Textarea cells grow to show their full contents when focused or expanded. */
-const CELL_AUTOSIZE = { autosize: true, minRows: 1 } as const;
-
-/**
- * The text a resting cell paints (D10).
- *
- * `text-overflow: ellipsis` on a `<textarea>` is non-standard: Chrome 120 (the BackstopJS image)
- * paints nothing, so a clipped cell ended in a hard cut ("Who every episode is writt"). The resting
- * value therefore renders as a block text element, whose ellipsis every engine paints, laid over the
- * still-focusable textarea — same control, same tab stop, same accessible name; only the painted
- * text is this node, which is `aria-hidden` so the textarea stays the one announcement.
- */
-function RestingCellText({
-  value,
-  placeholder,
-  field,
-  strong = false,
+const AttributeAskedWhenCell = memo(function AttributeAskedWhenCell({
+  rowId,
+  effectiveLabel,
+  level,
+  readOnly,
+  onUpdateRow,
 }: {
-  value: string;
-  placeholder: string;
-  field: string;
-  strong?: boolean;
+  rowId: string;
+  effectiveLabel: string;
+  level: FieldLevel;
+  readOnly: boolean;
+  onUpdateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
 }) {
-  const empty = value.trim().length === 0;
   return (
-    <Text
-      component="span"
-      size="sm"
-      truncate
-      aria-hidden
-      data-testid={TID.attributeCellText}
-      data-field={field}
-      data-empty={empty ? 'true' : undefined}
-      className={`${classes.cellText} ${classes.cellTextLine}`}
-      c={empty ? 'var(--mantine-color-placeholder)' : undefined}
-      fw={strong ? 600 : undefined}
-    >
-      {empty ? placeholder : value}
-    </Text>
-  );
-}
-
-/**
- * Wraps one cell's control so the resting text can sit exactly over it (`Mantine`'s documented
- * `inputContainer` render prop): the box only ever holds the input, so the text centres on the
- * input's own line box at every width, beside a stacked label or an error line as well.
- */
-function cellInputContainer(field: string, rest: ReactNode) {
-  return (children: ReactNode) => (
-    <Box className={classes.cellControl}>
-      {children}
-      {rest}
+    <Box className={`${classes.cell} ${classes.cellAskedWhen}`} role="cell">
+      <NativeSelect
+        label="Asked when"
+        aria-label={UI.attributeAskedWhenSelect(effectiveLabel).name}
+        data={ASKED_WHEN_OPTIONS}
+        value={level}
+        disabled={readOnly}
+        onChange={(event) =>
+          onUpdateRow(rowId, {
+            level: event.currentTarget.value as 'series' | 'episode',
+          })
+        }
+        variant="unstyled"
+        classNames={{
+          root: classes.cellInputRoot,
+          label: classes.stackedLabel,
+          input: `${classes.cellInput} ${TOUCH_INPUT.classNames.input}`,
+        }}
+      />
     </Box>
   );
-}
+});
 
-/**
- * Every prop is this row's own value or a callback that keeps its identity across renders, so a
- * keystroke in one row re-renders that row only (`memo`): each cell is an autosized textarea that
- * reads its layout on every render.
- */
+const AttributeFilledByCell = memo(function AttributeFilledByCell({
+  rowId,
+  effectiveLabel,
+  filledBy,
+  readOnly,
+  onUpdateRow,
+}: {
+  rowId: string;
+  effectiveLabel: string;
+  filledBy: FieldFilledBy;
+  readOnly: boolean;
+  onUpdateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
+}) {
+  return (
+    <Box className={`${classes.cell} ${classes.cellFilledBy}`} role="cell">
+      <Select
+        label="Filled by"
+        aria-label={UI.attributeFilledBySelect(effectiveLabel).name}
+        data={FILLED_BY_OPTIONS}
+        value={filledBy}
+        disabled={readOnly}
+        allowDeselect={false}
+        onChange={(value) => {
+          if (value) onUpdateRow(rowId, { filledBy: value as FieldFilledBy });
+        }}
+        leftSection={<ActorAvatar filledBy={filledBy} />}
+        renderOption={renderFilledByOption}
+        variant="unstyled"
+        classNames={{
+          root: classes.cellInputRoot,
+          label: classes.stackedLabel,
+          input: `${classes.cellInput} ${classes.filledByInput} ${TOUCH_INPUT.classNames.input}`,
+        }}
+      />
+    </Box>
+  );
+});
+
+const AttributeExpandedDetails = memo(function AttributeExpandedDetails({
+  rowId,
+  kind,
+  keyPreview,
+  readOnly,
+  onUpdateRow,
+}: {
+  rowId: string;
+  kind: FieldKind;
+  keyPreview: string;
+  readOnly: boolean;
+  onUpdateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
+}) {
+  return (
+    <SimpleGrid
+      cols={{ base: 1, sm: 2 }}
+      spacing="md"
+      verticalSpacing="sm"
+      className={classes.attrExpand}
+    >
+      <NativeSelect
+        label={UI.attributeKindSelect.name}
+        data={KIND_OPTIONS}
+        value={kind}
+        disabled={readOnly}
+        onChange={(event) => onUpdateRow(rowId, { kind: event.currentTarget.value as FieldKind })}
+        {...TOUCH_INPUT}
+      />
+      <Input.Wrapper label="Key agents see" miw={0}>
+        <Box className={classes.keyBox}>
+          <Code>{keyPreview}</Code>
+        </Box>
+      </Input.Wrapper>
+    </SimpleGrid>
+  );
+});
+
 interface AttributeTableRowProps extends Pick<
   AttributeTableProps,
   | 'mode'
@@ -117,18 +169,14 @@ interface AttributeTableRowProps extends Pick<
   row: AttributeRowDraft;
   rowIndex: number;
   colsClass: string | undefined;
-  /** The key agents will see for this row (`slugPreview` against the table's taken keys). */
   keyPreview: string;
-  /** This row's validation error, if any. */
-  error: string | undefined;
-  /** This row's order changed relative to the server order. */
+  error?: string;
   reordered: boolean;
-  /** The table asked to focus this row's Value. */
-  autoFocusValue: boolean;
-  /** This row's server definition (or value) moved under a dirty draft (`REQ-channel-019` M3). */
   changedElsewhere: boolean;
-  nameRefs: RefObject<Map<string, HTMLTextAreaElement>>;
-  valueRefs: RefObject<Map<string, HTMLTextAreaElement>>;
+  autoFocusValue: boolean;
+  registerNameRef: (rowId: string, el: HTMLTextAreaElement | null) => void;
+  registerValueRef: (rowId: string, el: HTMLTextAreaElement | null) => void;
+  focusNameCell: (rowId: string) => void;
   focusNextOrAdd: (rowId: string) => void;
   /** This row is the table's one row in edit mode (expanded, fields wrap, cells top-aligned). */
   editing: boolean;
@@ -148,37 +196,26 @@ export const AttributeTableRow = memo(function AttributeTableRow({
   rowIndex,
   colsClass,
   keyPreview,
-  nameRefs,
-  valueRefs,
+  error,
+  reordered,
+  changedElsewhere,
+  autoFocusValue,
+  registerNameRef,
+  registerValueRef,
+  focusNameCell,
   focusNextOrAdd,
   editing,
   onStartEditing,
   mode,
   readOnly,
-  error,
-  reordered,
-  autoFocusValue,
   onUpdateRow,
   onMoveRow,
   onDuplicateRow,
   onRemoveRow,
   onUndoRemove,
-  changedElsewhere,
 }: AttributeTableRowProps) {
   const state = attributeRowState(row, mode, reordered);
   const isExpanded = !row.removed && editing;
-  const rowRef = useRef<HTMLDivElement | null>(null);
-  const wasExpandedRef = useRef(isExpanded);
-
-  // Entering edit mode re-measures the autosized fields (they were pinned to one line at rest).
-  useLayoutEffect(() => {
-    if (isExpanded && !wasExpandedRef.current) {
-      rowRef.current?.querySelectorAll('textarea').forEach((node) => {
-        node.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    }
-    wasExpandedRef.current = isExpanded;
-  }, [isExpanded]);
 
   if (row.removed) {
     return (
@@ -225,10 +262,7 @@ export const AttributeTableRow = memo(function AttributeTableRow({
     <Draggable draggableId={row.id} index={rowIndex} isDragDisabled={readOnly}>
       {(dragProvided, dragSnapshot) => (
         <Box
-          ref={(node: HTMLDivElement | null) => {
-            rowRef.current = node;
-            dragProvided.innerRef(node);
-          }}
+          ref={dragProvided.innerRef}
           {...dragProvided.draggableProps}
           key={row.id}
           role="row"
@@ -241,9 +275,13 @@ export const AttributeTableRow = memo(function AttributeTableRow({
             if (isEditableTarget(event.target)) onStartEditing(row.id);
           }}
           onClick={(event) => {
-            // A click on the row's empty space (not a control) enters edit mode on the name.
-            if (isExpanded || event.target !== event.currentTarget) return;
-            nameRefs.current.get(row.id)?.focus();
+            // A click on a read-only part of a resting row (not a control) enters edit mode.
+            if (isExpanded) return;
+            const target = event.target as Element | null;
+            if (!target) return;
+            if (isEditableTarget(target) || target.closest('button, [role="button"], a')) return;
+            onStartEditing(row.id);
+            focusNameCell(row.id);
           }}
         >
           <Box className={`${classes.cell} ${classes.cellIdx}`} role="cell">
@@ -266,150 +304,55 @@ export const AttributeTableRow = memo(function AttributeTableRow({
             </IconAction>
           </Box>
 
-          <Box className={`${classes.cell} ${classes.cellName}`} role="cell">
-            <Textarea
-              ref={(el) => {
-                if (el) nameRefs.current.set(row.id, el);
-                else nameRefs.current.delete(row.id);
-              }}
-              aria-label={UI.attributeNameInput.name}
-              placeholder="e.g. House tone"
-              value={row.label}
-              readOnly={readOnly}
-              {...CELL_AUTOSIZE}
-              error={error}
-              onChange={(event) => onUpdateRow(row.id, { label: event.currentTarget.value })}
-              variant="unstyled"
-              inputContainer={cellInputContainer(
-                'name',
-                <RestingCellText
-                  value={row.label}
-                  placeholder="e.g. House tone"
-                  field="name"
-                  strong
-                />,
-              )}
-              classNames={{
-                root: classes.cellInputRoot,
-                input: `${classes.cellInput} ${classes.nameInput} ${TOUCH_INPUT.classNames.input}`,
-              }}
-            />
-            {changedElsewhere ? (
-              <Badge
-                variant="light"
-                color="yellow"
-                radius="sm"
-                tt="none"
-                className={classes.changedBadge}
-                data-testid={TID.changedElsewhereBadge}
-              >
-                Changed elsewhere
-              </Badge>
-            ) : null}
-          </Box>
+          <AttributeNameCell
+            rowId={row.id}
+            label={row.label}
+            expanded={isExpanded}
+            readOnly={readOnly}
+            error={error}
+            changedElsewhere={changedElsewhere}
+            registerRef={registerNameRef}
+            onUpdateRow={onUpdateRow}
+          />
 
-          <Box className={`${classes.cell} ${classes.cellDesc}`} role="cell">
-            <Textarea
-              label="Description"
-              aria-label={UI.attributeDescriptionInput(effectiveLabel).name}
-              placeholder="What it means, for the agents"
-              value={row.instruction}
-              readOnly={readOnly}
-              {...CELL_AUTOSIZE}
-              onChange={(event) => onUpdateRow(row.id, { instruction: event.currentTarget.value })}
-              variant="unstyled"
-              inputContainer={cellInputContainer(
-                'description',
-                <RestingCellText
-                  value={row.instruction}
-                  placeholder="What it means, for the agents"
-                  field="description"
-                />,
-              )}
-              classNames={{
-                root: classes.cellInputRoot,
-                label: classes.stackedLabel,
-                input: `${classes.cellInput} ${TOUCH_INPUT.classNames.input}`,
-              }}
-            />
-          </Box>
+          <AttributeDescriptionCell
+            rowId={row.id}
+            effectiveLabel={effectiveLabel}
+            instruction={row.instruction}
+            expanded={isExpanded}
+            readOnly={readOnly}
+            onUpdateRow={onUpdateRow}
+          />
 
           {mode === 'channel' ? (
-            <Box className={`${classes.cell} ${classes.cellVal}`} role="cell">
-              <Textarea
-                ref={(el) => {
-                  if (el) valueRefs.current.set(row.id, el);
-                  else valueRefs.current.delete(row.id);
-                }}
-                data-autofocus={autoFocusValue ? 'true' : undefined}
-                label="Value"
-                aria-label={UI.attributeValueInput(effectiveLabel).name}
-                placeholder="Not set"
-                value={row.value}
-                readOnly={readOnly}
-                {...CELL_AUTOSIZE}
-                onChange={(event) => onUpdateRow(row.id, { value: event.currentTarget.value })}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey && row.kind !== 'lines') {
-                    event.preventDefault();
-                    focusNextOrAdd(row.id);
-                  }
-                }}
-                variant="unstyled"
-                inputContainer={cellInputContainer(
-                  'value',
-                  <RestingCellText value={row.value} placeholder="Not set" field="value" />,
-                )}
-                classNames={{
-                  root: classes.cellInputRoot,
-                  label: classes.stackedLabel,
-                  input: `${classes.cellInput} ${TOUCH_INPUT.classNames.input}`,
-                }}
-              />
-            </Box>
+            <AttributeValueCell
+              rowId={row.id}
+              effectiveLabel={effectiveLabel}
+              value={row.value}
+              kind={row.kind}
+              expanded={isExpanded}
+              readOnly={readOnly}
+              autoFocusValue={autoFocusValue}
+              registerRef={registerValueRef}
+              onUpdateRow={onUpdateRow}
+              focusNextOrAdd={focusNextOrAdd}
+            />
           ) : (
             <>
-              <Box className={`${classes.cell} ${classes.cellAskedWhen}`} role="cell">
-                <NativeSelect
-                  label="Asked when"
-                  aria-label={UI.attributeAskedWhenSelect(effectiveLabel).name}
-                  data={ASKED_WHEN_OPTIONS}
-                  value={row.level}
-                  disabled={readOnly}
-                  onChange={(event) =>
-                    onUpdateRow(row.id, {
-                      level: event.currentTarget.value as 'series' | 'episode',
-                    })
-                  }
-                  variant="unstyled"
-                  classNames={{
-                    root: classes.cellInputRoot,
-                    label: classes.stackedLabel,
-                    input: `${classes.cellInput} ${TOUCH_INPUT.classNames.input}`,
-                  }}
-                />
-              </Box>
-              <Box className={`${classes.cell} ${classes.cellFilledBy}`} role="cell">
-                <Select
-                  label="Filled by"
-                  aria-label={UI.attributeFilledBySelect(effectiveLabel).name}
-                  data={FILLED_BY_OPTIONS}
-                  value={row.filledBy}
-                  disabled={readOnly}
-                  allowDeselect={false}
-                  onChange={(value) => {
-                    if (value) onUpdateRow(row.id, { filledBy: value as FieldFilledBy });
-                  }}
-                  leftSection={<ActorAvatar filledBy={row.filledBy} />}
-                  renderOption={renderFilledByOption}
-                  variant="unstyled"
-                  classNames={{
-                    root: classes.cellInputRoot,
-                    label: classes.stackedLabel,
-                    input: `${classes.cellInput} ${classes.filledByInput} ${TOUCH_INPUT.classNames.input}`,
-                  }}
-                />
-              </Box>
+              <AttributeAskedWhenCell
+                rowId={row.id}
+                effectiveLabel={effectiveLabel}
+                level={row.level}
+                readOnly={readOnly}
+                onUpdateRow={onUpdateRow}
+              />
+              <AttributeFilledByCell
+                rowId={row.id}
+                effectiveLabel={effectiveLabel}
+                filledBy={row.filledBy}
+                readOnly={readOnly}
+                onUpdateRow={onUpdateRow}
+              />
             </>
           )}
 
@@ -442,28 +385,13 @@ export const AttributeTableRow = memo(function AttributeTableRow({
           </Box>
 
           {isExpanded ? (
-            <SimpleGrid
-              cols={{ base: 1, sm: 2 }}
-              spacing="md"
-              verticalSpacing="sm"
-              className={classes.attrExpand}
-            >
-              <NativeSelect
-                label={UI.attributeKindSelect.name}
-                data={KIND_OPTIONS}
-                value={row.kind}
-                disabled={readOnly}
-                onChange={(event) =>
-                  onUpdateRow(row.id, { kind: event.currentTarget.value as FieldKind })
-                }
-                {...TOUCH_INPUT}
-              />
-              <Input.Wrapper label="Key agents see" miw={0}>
-                <Box className={classes.keyBox}>
-                  <Code>{keyPreview}</Code>
-                </Box>
-              </Input.Wrapper>
-            </SimpleGrid>
+            <AttributeExpandedDetails
+              rowId={row.id}
+              kind={row.kind}
+              keyPreview={keyPreview}
+              readOnly={readOnly}
+              onUpdateRow={onUpdateRow}
+            />
           ) : null}
         </Box>
       )}

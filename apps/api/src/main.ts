@@ -1,5 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { JobsService } from './application/jobs.service.js';
+import type { AssistantService } from './application/assistant.service.js';
 import { loadConfig, type ApiConfig } from './config.js';
 import { getLogger, initTelemetry, shutdownTelemetry } from './telemetry.js';
 
@@ -24,13 +26,16 @@ initTelemetry({
 await import('reflect-metadata');
 const { NestFactory } = await import('@nestjs/core');
 const { AppModule } = await import('./app.module.js');
-const { API_CONFIG, JOBS_SERVICE } = await import('./interface/tokens.js');
+const { API_CONFIG, ASSISTANT_SERVICE, JOBS_SERVICE } = await import('./interface/tokens.js');
 const { attachOrpcWebSocket } = await import('./interface/ws.adapter.js');
 
 async function bootstrap(): Promise<void> {
   const logger = getLogger();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get<ApiConfig>(API_CONFIG);
+
+  // Serves the worker's rendered drafts at `/media/*` (REQ-video-017).
+  app.useStaticAssets(config.mediaDir, { prefix: '/media/' });
   const jobsService = app.get<JobsService>(JOBS_SERVICE);
 
   app.enableCors({
@@ -41,7 +46,14 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
 
   const httpServer = app.getHttpServer() as HttpServer;
-  const wss = attachOrpcWebSocket(httpServer, jobsService, '/ws', config.wsHeartbeatIntervalMs);
+  const assistantService = app.get<AssistantService>(ASSISTANT_SERVICE);
+  const wss = attachOrpcWebSocket(
+    httpServer,
+    jobsService,
+    '/ws',
+    config.wsHeartbeatIntervalMs,
+    assistantService,
+  );
 
   await app.listen(config.port);
   logger.info(

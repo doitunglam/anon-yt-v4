@@ -35,11 +35,12 @@ export async function expectToastsClearOfDialog(
   const minGapPx = options.minGapPx ?? 8;
 
   const issues = await page.evaluate(
-    ({ toastTestId, filterNames, requiredGap }) => {
+    ({ toastTestId, proposalCardId, filterNames, requiredGap }) => {
       const visibleToasts = [...document.querySelectorAll(`[data-testid="${toastTestId}"]`)]
         .map((el) => ({
           text: ((el as HTMLElement).innerText ?? el.textContent ?? '').trim().slice(0, 40),
           rect: el.getBoundingClientRect(),
+          inSlot: el.closest('[class*="slotRoot"]') !== null,
         }))
         .filter((t) => t.rect.width > 0 && t.rect.height > 0);
       if (visibleToasts.length === 0) return [];
@@ -80,20 +81,41 @@ export async function expectToastsClearOfDialog(
           return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
         })();
 
-      if (dialogVisible && openDialog) {
-        const controls = collectControls(openDialog);
+      const openPanel = document.querySelector('aside[aria-label="Assistant"]');
+      const panelVisible =
+        openPanel !== null &&
+        (() => {
+          const cs = window.getComputedStyle(openPanel);
+          const r = openPanel.getBoundingClientRect();
+          return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+        })();
+
+      const activeHost = dialogVisible ? openDialog : panelVisible ? openPanel : null;
+
+      if (activeHost) {
+        const hostLabel = dialogVisible ? 'dialog' : 'assistant panel';
+        const controls = collectControls(activeHost);
+        const proposalCards = !dialogVisible
+          ? ([...activeHost.querySelectorAll(`[data-testid="${proposalCardId}"]`)] as HTMLElement[])
+          : [];
+        const targets = [...controls, ...proposalCards];
         const nameSet = filterNames ? new Set(filterNames) : null;
 
-        for (const ctrl of controls) {
+        for (const ctrl of targets) {
+          // A toast's own controls (its close button) are part of the toast, not host controls
+          // it could cover: a dialog's or panel's ToastSlot renders inside its subtree.
+          if (ctrl.closest(`[data-testid="${toastTestId}"]`) !== null) continue;
           const cs = window.getComputedStyle(ctrl);
           if (cs.display === 'none' || cs.visibility === 'hidden') continue;
           const cRect = ctrl.getBoundingClientRect();
           if (cRect.width <= 0 || cRect.height <= 0) continue;
 
-          const ctrlName =
-            ctrl.getAttribute('aria-label')?.trim() ||
-            ((ctrl as HTMLElement).innerText ?? ctrl.textContent ?? '').trim().slice(0, 40) ||
-            ctrl.tagName.toLowerCase();
+          const isCard = ctrl.getAttribute('data-testid') === proposalCardId;
+          const ctrlName = isCard
+            ? 'proposal card'
+            : ctrl.getAttribute('aria-label')?.trim() ||
+              ((ctrl as HTMLElement).innerText ?? ctrl.textContent ?? '').trim().slice(0, 40) ||
+              ctrl.tagName.toLowerCase();
 
           if (nameSet && !nameSet.has(ctrlName)) continue;
 
@@ -103,30 +125,30 @@ export async function expectToastsClearOfDialog(
             const overlapsY = t.bottom > cRect.top + 1 && t.top < cRect.bottom - 1;
             if (overlapsX && overlapsY) {
               collisions.push(
-                `toast "${toast.text}" (${Math.round(t.left)},${Math.round(t.top)}..${Math.round(t.right)},${Math.round(t.bottom)}) overlaps dialog control "${ctrlName}" (${Math.round(cRect.left)},${Math.round(cRect.top)}..${Math.round(cRect.right)},${Math.round(cRect.bottom)})`,
+                `toast "${toast.text}" (${Math.round(t.left)},${Math.round(t.top)}..${Math.round(t.right)},${Math.round(t.bottom)}) overlaps ${hostLabel} ${isCard ? 'region' : 'control'} "${ctrlName}" (${Math.round(cRect.left)},${Math.round(cRect.top)}..${Math.round(cRect.right)},${Math.round(cRect.bottom)})`,
               );
               continue;
             }
-            if (overlapsX && requiredGap > 0) {
+            if (!isCard && overlapsX && requiredGap > 0) {
               if (t.bottom <= cRect.top + 1) {
                 const gap = cRect.top - t.bottom;
                 if (gap < requiredGap - 0.5) {
                   collisions.push(
-                    `toast "${toast.text}" has only ${Math.round(gap)}px gap above dialog control "${ctrlName}" (must be >= ${requiredGap}px)`,
+                    `toast "${toast.text}" has only ${Math.round(gap)}px gap above ${hostLabel} control "${ctrlName}" (must be >= ${requiredGap}px)`,
                   );
                 }
               } else if (cRect.bottom <= t.top + 1) {
                 const gap = t.top - cRect.bottom;
                 if (gap < requiredGap - 0.5) {
                   collisions.push(
-                    `toast "${toast.text}" has only ${Math.round(gap)}px gap below dialog control "${ctrlName}" (must be >= ${requiredGap}px)`,
+                    `toast "${toast.text}" has only ${Math.round(gap)}px gap below ${hostLabel} control "${ctrlName}" (must be >= ${requiredGap}px)`,
                   );
                 }
               }
             }
           }
         }
-        return collisions;
+        if (dialogVisible) return collisions;
       }
 
       // Page-level toast (no open dialog): must sit below the fixed AppShell header and never
@@ -147,8 +169,9 @@ export async function expectToastsClearOfDialog(
       }
 
       if (appHeader) {
+        const floatingToasts = visibleToasts.filter((t) => !t.inSlot);
         const hRect = appHeader.getBoundingClientRect();
-        for (const toast of visibleToasts) {
+        for (const toast of floatingToasts) {
           const t = toast.rect;
           if (t.top < hRect.bottom - 1) {
             collisions.push(
@@ -168,7 +191,7 @@ export async function expectToastsClearOfDialog(
             ((ctrl as HTMLElement).innerText ?? ctrl.textContent ?? '').trim().slice(0, 40) ||
             ctrl.tagName.toLowerCase();
 
-          for (const toast of visibleToasts) {
+          for (const toast of floatingToasts) {
             const t = toast.rect;
             const intersects =
               t.right > cRect.left + 1 &&
@@ -188,6 +211,7 @@ export async function expectToastsClearOfDialog(
     },
     {
       toastTestId: TID.toastItem,
+      proposalCardId: TID.proposalCard,
       filterNames: options.onlyControlNames ?? null,
       requiredGap: minGapPx,
     },

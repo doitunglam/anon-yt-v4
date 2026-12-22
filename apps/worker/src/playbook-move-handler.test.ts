@@ -386,3 +386,75 @@ describe('worker playbook-move job execution', () => {
     expect(h2.emitted.some((e) => e.type === 'completed')).toBe(true);
   });
 });
+
+function createStepDelayHarness() {
+  const emitted: Array<{ event: EmitPlaybookMoveEventInput; at: number }> = [];
+  let seq = 1;
+  const eventEmitter: PlaybookMoveEventEmitter = {
+    emit: vi.fn(async (event) => {
+      emitted.push({ event, at: Date.now() });
+      return { ...event, seq: seq++, ts: new Date().toISOString() } as AgentEvent;
+    }),
+  };
+  const moveStore: PlaybookMoveStorePort = {
+    saveDraft: vi.fn(async () => ({ wrote: true, event: null })),
+    markReadyForApproval: vi.fn(async () => ({ wrote: true, event: null })),
+    markApproved: vi.fn(async () => ({ wrote: true, event: null })),
+    markFailed: vi.fn(async () => ({ wrote: true, event: null })),
+    clearFailure: vi.fn(async () => {}),
+    markCancelled: vi.fn(async () => ({ wrote: true, event: null })),
+  };
+  return { emitted, eventEmitter, moveStore };
+}
+
+const stepDelayJob = (runId: string) => ({
+  kind: PLAYBOOK_MOVE_START_JOB,
+  runId,
+  moveId: 'move_1',
+  versionId: 'mv_1',
+  key: 'number-lands',
+  name: 'Number Lands',
+  versionNumber: 1,
+  mode: 'create' as const,
+  initialSpec: { ...BASE_SPEC, variants: ['default'] },
+  checklist: [...MOVE_DEFAULT_CHECKLIST],
+  maxRounds: 3,
+  traceId: 'trace_delay',
+});
+
+describe('worker playbook-move step pacing', () => {
+  it('pauses stepDelayMs after each emitted step so live progress is observable', async () => {
+    const h = createStepDelayHarness();
+    await executePlaybookMoveJob(stepDelayJob('run_delay'), {
+      checkpointer: new MemorySaver(),
+      eventEmitter: h.eventEmitter,
+      moveStore: h.moveStore,
+      modelPort: new FakeMoveBuilderModel({ failRound1: false }),
+      workerId: 'worker_1',
+      stepDelayMs: 40,
+    });
+
+    const steps = h.emitted.filter((e) => e.event.type === 'step');
+    expect(steps.length).toBeGreaterThan(1);
+    const awaiting = h.emitted.find((e) => e.event.type === 'awaiting_approval');
+    expect(awaiting).toBeDefined();
+    for (let i = 1; i < steps.length; i++) {
+      expect(steps[i]!.at - steps[i - 1]!.at).toBeGreaterThanOrEqual(35);
+    }
+    expect(awaiting!.at - steps[steps.length - 1]!.at).toBeGreaterThanOrEqual(35);
+  });
+
+  it('does not delay when stepDelayMs is omitted', async () => {
+    const h = createStepDelayHarness();
+    const t0 = Date.now();
+    await executePlaybookMoveJob(stepDelayJob('run_nodelay'), {
+      checkpointer: new MemorySaver(),
+      eventEmitter: h.eventEmitter,
+      moveStore: h.moveStore,
+      modelPort: new FakeMoveBuilderModel({ failRound1: false }),
+      workerId: 'worker_1',
+    });
+    expect(h.emitted.some((e) => e.event.type === 'awaiting_approval')).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});

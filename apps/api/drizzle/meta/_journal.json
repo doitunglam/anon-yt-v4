@@ -78,6 +78,27 @@
       "when": 1797245135160,
       "tag": "0009_runs_move_id",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797245200000,
+      "tag": "0010_video_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797393569930,
+      "tag": "0012_runs_episode_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797393600000,
+      "tag": "0013_ai_support_tables",
+      "breakpoints": true
     }
   ]
 }

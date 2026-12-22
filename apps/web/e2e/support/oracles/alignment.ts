@@ -30,7 +30,16 @@ export async function expectAlignment(
   const tolerancePx = options.tolerancePx ?? 1;
 
   const issues = await page.evaluate(
-    ({ tolerance, categoryId, actorId, outputId, outputNameId }) => {
+    ({
+      tolerance,
+      categoryId,
+      actorId,
+      outputId,
+      outputNameId,
+      proposalCardId,
+      proposalRowId,
+      proposalStatusId,
+    }) => {
       const problems: string[] = [];
 
       const isVisible = (el: Element): boolean => {
@@ -265,6 +274,80 @@ export async function expectAlignment(
         }
       }
 
+      // D. ProposalCard row alignment: action label text left-edge == status left-edge (±tolerancePx),
+      //    and Undo button shares the status line's centre-y (±tolerancePx).
+      const proposalCards = [...document.querySelectorAll(`[data-testid="${proposalCardId}"]`)].filter(
+        isVisible,
+      );
+      for (const card of proposalCards) {
+        const rows = [...card.querySelectorAll(`[data-testid="${proposalRowId}"]`)].filter(
+          isVisible,
+        );
+        let baseLabelX: number | null = null;
+        let baseStatusX: number | null = null;
+        for (const row of rows) {
+          const toggle = row.querySelector('[aria-expanded]');
+          const status = row.querySelector(`[data-testid="${proposalStatusId}"]`);
+          if (toggle && status && isVisible(toggle) && isVisible(status)) {
+            const range = document.createRange();
+            const textNode = [...toggle.childNodes].find(
+              (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 0,
+            );
+            const labelLeft = textNode
+              ? (() => {
+                  range.selectNodeContents(textNode);
+                  return range.getBoundingClientRect().left;
+                })()
+              : toggle.getBoundingClientRect().left;
+            const statusLeft = status.getBoundingClientRect().left;
+            if (Math.abs(labelLeft - statusLeft) > tolerance) {
+              problems.push(
+                `proposal row "${(toggle.textContent ?? '').trim()}": label left (${labelLeft.toFixed(1)}px) does not align with status left (${statusLeft.toFixed(1)}px) (max ±${tolerance}px)`,
+              );
+            }
+            if (baseLabelX === null) baseLabelX = labelLeft;
+            else if (Math.abs(labelLeft - baseLabelX) > tolerance) {
+              problems.push(
+                `proposal row "${(toggle.textContent ?? '').trim()}": label left (${labelLeft.toFixed(1)}px) drifts from card baseline (${baseLabelX.toFixed(1)}px)`,
+              );
+            }
+            if (baseStatusX === null) baseStatusX = statusLeft;
+            else if (Math.abs(statusLeft - baseStatusX) > tolerance) {
+              problems.push(
+                `proposal row "${(toggle.textContent ?? '').trim()}": status left (${statusLeft.toFixed(1)}px) drifts from card baseline (${baseStatusX.toFixed(1)}px)`,
+              );
+            }
+
+            let undoBtn: HTMLElement | null = null;
+            const rowWalker = document.createTreeWalker(row, NodeFilter.SHOW_ELEMENT);
+            let rowNode = rowWalker.nextNode();
+            while (rowNode) {
+              const candidate = rowNode as HTMLElement;
+              rowNode = rowWalker.nextNode();
+              if (
+                (candidate.tagName === 'BUTTON' || candidate.getAttribute('role') === 'button') &&
+                (candidate.textContent ?? '').trim() === 'Undo' &&
+                isVisible(candidate)
+              ) {
+                undoBtn = candidate;
+                break;
+              }
+            }
+            if (undoBtn) {
+              const sRect = status.getBoundingClientRect();
+              const uRect = undoBtn.getBoundingClientRect();
+              const sCenter = sRect.top + sRect.height / 2;
+              const uCenter = uRect.top + uRect.height / 2;
+              if (Math.abs(sCenter - uCenter) > tolerance) {
+                problems.push(
+                  `proposal row "${(toggle.textContent ?? '').trim()}": Undo centre-y (${uCenter.toFixed(1)}px) differs from status centre-y (${sCenter.toFixed(1)}px) (max ±${tolerance}px)`,
+                );
+              }
+            }
+          }
+        }
+      }
+
       return problems;
     },
     {
@@ -273,6 +356,9 @@ export async function expectAlignment(
       actorId: TID.actorChip,
       outputId: TID.outputItem,
       outputNameId: TID.outputItemName,
+      proposalCardId: TID.proposalCard,
+      proposalRowId: TID.proposalActionRow,
+      proposalStatusId: TID.proposalActionStatus,
     },
   );
 

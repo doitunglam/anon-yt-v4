@@ -296,7 +296,7 @@
   column-gap: 4px;
   min-height: 44px;
   padding: 0 2px;
-  border-radius: var(--mantine-radius-sm);
+  border-radius: 0;
   border: 1px solid transparent;
   background-color: transparent;
 }
@@ -392,7 +392,6 @@
   .row:hover {
     background-color: var(--mantine-color-default-hover);
     box-shadow: none;
-    border-radius: var(--mantine-radius-sm);
   }
 }
 
@@ -408,16 +407,8 @@
   height: 28px;
   display: grid;
   place-items: center;
-  border-radius: var(--mantine-radius-xs);
   color: var(--mantine-color-dimmed);
-  background-color: var(--mantine-color-default-hover);
   flex: none;
-}
-
-@media (hover: hover) {
-  .row:hover .kindIcon {
-    background-color: var(--mantine-color-body);
-  }
 }
 
 .hiddenCategoryIcon {
@@ -436,5 +427,17 @@
 @media (prefers-reduced-motion: reduce) {
   .row {
     transition: none !important;
+  }
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .menuCell > * {
+    gap: var(--mantine-spacing-xs);
+  }
+}
+
+@container output-rows (min-width: 560px) {
+  .row {
+    grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 60px;
   }
 }

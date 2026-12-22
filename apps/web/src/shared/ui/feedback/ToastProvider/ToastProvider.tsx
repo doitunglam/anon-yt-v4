@@ -50,7 +50,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
  */
 interface ToastHostValue {
   registerSlot: (node: HTMLElement) => () => void;
-  /** Whether any toast is on screen, so a slot re-measures in the commit a toast appears. */
+  /** Whether any toast is on screen, so a slot returns its dialog to the band when one appears. */
   active: boolean;
 }
 
@@ -234,6 +234,7 @@ function ToastRegion({
       <Notifications
         store={store}
         limit={15}
+        transitionDuration={inSlot ? 0 : undefined}
         containerWidth={360}
         pauseResetOnHover="notification"
         withAutoCloseProgress
@@ -277,11 +278,12 @@ export function ToastProvider({ children }: ToastProviderProps) {
   const actionsRef = useRef<Map<string, ToastAction>>(new Map());
   const { notifications: active, queue } = useNotifications(store);
   const hasToasts = active.length + queue.length > 0;
-  const [slotNode, setSlotNode] = useState<HTMLElement | null>(null);
+  const [slotNodes, setSlotNodes] = useState<HTMLElement[]>([]);
+  const slotNode = slotNodes.at(-1) ?? null;
 
   const registerSlot = useCallback((node: HTMLElement) => {
-    setSlotNode(node);
-    return () => setSlotNode((current) => (current === node ? null : current));
+    setSlotNodes((current) => [...current, node]);
+    return () => setSlotNodes((current) => current.filter((item) => item !== node));
   }, []);
 
   const host = useMemo<ToastHostValue>(
@@ -361,8 +363,8 @@ export function useToastContext(): ToastContextValue {
  * Registers the DOM node the toast region renders into while this component is mounted
  * (`ToastSlot.tsx`): the reserved status band under an editor `Modal`'s header. Using the hook keeps
  * the slot a plain layout `Box` that the provider portals into, so no modal re-implements the
- * region and every toast keeps one host. `active` lets the slot re-measure in the commit a toast
- * appears, before the browser paints.
+ * region and every toast keeps one host. `active` lets the slot scroll its dialog back to the band
+ * in the commit a toast appears, before the browser paints.
  */
 export function useToastSlot(): ToastHostValue {
   const ctx = useContext(ToastHostContext);

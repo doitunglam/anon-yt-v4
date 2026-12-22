@@ -1,12 +1,28 @@
 import {
   ApproverSchema,
   MoveSpecSchema,
+  OutputPlanSchema,
   SceneNeedInputSchema,
   SeriesPlanSchema,
 } from '@aio/contract';
 import { z } from 'zod';
 
 export const AGENT_JOBS_QUEUE = 'agent-jobs' as const;
+
+/** BullMQ's own default key prefix, so an unset `QUEUE_PREFIX` keeps every key unchanged. */
+export const DEFAULT_QUEUE_PREFIX = 'bull' as const;
+
+/** Queue namespace for this process: `QUEUE_PREFIX` when set, BullMQ's `bull` otherwise. */
+export function queuePrefixFromEnv(value: string | undefined): string {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : DEFAULT_QUEUE_PREFIX;
+}
+
+export const EPISODE_ADMIT_JOB = 'episode:admit' as const;
+export const EPISODE_START_JOB = 'episode:start' as const;
+export const EPISODE_RESUME_JOB = 'episode:resume' as const;
+export const EPISODE_RETRY_JOB = 'episode:retry' as const;
+export const EPISODE_SWEEP_JOB = 'episode:sweep' as const;
 
 export const SERIES_PLAN_START_JOB = 'series-plan:start' as const;
 export const SERIES_PLAN_RESUME_JOB = 'series-plan:resume' as const;
@@ -21,12 +37,22 @@ export const PLAYBOOK_MOVE_START_JOB = 'playbook-move:start' as const;
 export const PLAYBOOK_MOVE_RESUME_JOB = 'playbook-move:resume' as const;
 export const PLAYBOOK_MOVE_RETRY_JOB = 'playbook-move:retry' as const;
 
+export const ASSISTANT_TURN_JOB = 'assistant:turn' as const;
+
 export function runEventsChannel(runId: string): string {
   return `run:${runId}:events`;
 }
 
 export function runControlChannel(runId: string): string {
   return `run:${runId}:control`;
+}
+
+/**
+ * The per-run steering queue (design.md → REQ-ai-support-002 M3): queued owner messages read at
+ * the next graph step, never mid-tool-call.
+ */
+export function runSteeringKey(runId: string): string {
+  return `run:${runId}:steering`;
 }
 
 export const RunControlMessageSchema = z.discriminatedUnion('action', [
@@ -217,3 +243,125 @@ export type PlaybookMoveStartInput = z.infer<typeof PlaybookMoveStartInputSchema
 export type PlaybookMoveResumeJobData = z.infer<typeof PlaybookMoveResumeJobDataSchema>;
 export type PlaybookMoveRetryJobData = z.infer<typeof PlaybookMoveRetryJobDataSchema>;
 export type PlaybookMoveJobData = z.infer<typeof PlaybookMoveJobDataSchema>;
+
+// --- Episode production jobs (Stage 4 video) --------------------------------
+
+/**
+ * The start input of an episode run (design.md → Definitions → Start input): everything the
+ * `episode-production` graph needs to run, stored with the run in its seq-1 `queued` event and
+ * carried by a retry so a retry of an empty thread can run from it (REQ-video-021 M5).
+ */
+export const EpisodeStartInputSchema = z.object({
+  episodeId: z.string().min(1),
+  seriesId: z.string().min(1),
+  channelId: z.string().min(1),
+  fromStep: z.enum(['investigation', 'script', 'material', 'assembly']),
+  notes: z.string().nullable().optional(),
+  episodeIdea: z.object({
+    title: z.string().min(1),
+    question: z.string(),
+    pitch: z.string(),
+  }),
+  channelBrief: z.string(),
+  outputPlan: OutputPlanSchema,
+  maxRounds: z.number().int().positive().default(3),
+  /** Channel/kind checklists are resolved from the snapshot plan; `approver` per type too. */
+  checklistByKind: z.record(z.string(), z.array(z.string())).optional(),
+});
+
+export const EpisodeStartJobDataSchema = z.object({
+  kind: z.literal(EPISODE_START_JOB),
+  runId: z.string().min(1),
+  episodeId: z.string().min(1),
+  /** LangGraph thread id: the first run's id, preserved across retries (REQ-video-008 M2). */
+  threadId: z.string().min(1).optional(),
+  startInput: EpisodeStartInputSchema.optional(),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const EpisodeResumeJobDataSchema = z.object({
+  kind: z.literal(EPISODE_RESUME_JOB),
+  runId: z.string().min(1),
+  episodeId: z.string().min(1),
+  threadId: z.string().min(1).optional(),
+  /** The stored owner approval to resume with after a gate (REQ-video-021 M3). */
+  approved: z.boolean().optional(),
+  note: z.string().optional(),
+  /** A delayed outside-needs recheck (`{ recheck: true }`). */
+  recheck: z.boolean().optional(),
+  /** The canonical task the next node will start, used to name a pre-task failure (M3). */
+  nextTask: z.string().min(1).optional(),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const EpisodeRetryJobDataSchema = z.object({
+  kind: z.literal(EPISODE_RETRY_JOB),
+  runId: z.string().min(1),
+  episodeId: z.string().min(1),
+  threadId: z.string().min(1).optional(),
+  failedTask: z.string().min(1),
+  retryCount: z.number().int().positive().optional(),
+  /** The failed attempt's start input; used when the thread has no checkpoint (M5). */
+  startInput: EpisodeStartInputSchema.optional(),
+  /** The step whose gate the owner already approved, so a retry never re-holds (M3). */
+  approvedGateStep: z.enum(['investigation', 'script', 'material', 'assembly']).optional(),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const EpisodeAdmitJobDataSchema = z.object({
+  kind: z.literal(EPISODE_ADMIT_JOB),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const EpisodeSweepJobDataSchema = z.object({
+  kind: z.literal(EPISODE_SWEEP_JOB),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const EpisodeJobDataSchema = z.discriminatedUnion('kind', [
+  EpisodeAdmitJobDataSchema,
+  EpisodeStartJobDataSchema,
+  EpisodeResumeJobDataSchema,
+  EpisodeRetryJobDataSchema,
+  EpisodeSweepJobDataSchema,
+]);
+
+// --- Assistant turn jobs (Stage 5 AI Support) -------------------------------
+
+/**
+ * The `assistant:turn` job data (design.md → Contract): the turn's identifiers and the owner
+ * message the worker hands to the model. The understood request and proposal live in Postgres.
+ */
+export const AssistantTurnJobDataSchema = z.object({
+  kind: z.literal(ASSISTANT_TURN_JOB).optional(),
+  runId: z.string().min(1),
+  turnId: z.string().min(1),
+  threadId: z.string().min(1),
+  mode: z.enum(['propose', 'yolo']),
+  message: z.string().min(1),
+  /** The turn's `open` proposal id (Propose only), so its tool holds land on that proposal. */
+  proposalId: z.string().min(1).nullable().optional(),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export type AssistantTurnJobData = z.infer<typeof AssistantTurnJobDataSchema>;
+
+export type EpisodeStartInput = z.infer<typeof EpisodeStartInputSchema>;
+export type EpisodeStartJobData = z.infer<typeof EpisodeStartJobDataSchema>;
+export type EpisodeResumeJobData = z.infer<typeof EpisodeResumeJobDataSchema>;
+export type EpisodeRetryJobData = z.infer<typeof EpisodeRetryJobDataSchema>;
+export type EpisodeAdmitJobData = z.infer<typeof EpisodeAdmitJobDataSchema>;
+export type EpisodeSweepJobData = z.infer<typeof EpisodeSweepJobDataSchema>;
+export type EpisodeJobData = z.infer<typeof EpisodeJobDataSchema>;

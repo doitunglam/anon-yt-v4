@@ -61,6 +61,11 @@ export interface StatusPillProps {
   testId?: string;
   /** Marks live work and lets the dot breathe. */
   pulsing?: boolean;
+  /**
+   * Allow multi-line wrapping for long reason-bearing status labels inside narrow containers
+   * (such as `ProposalCard` at 320px), instead of overflowing horizontally (`RULE-responsive`).
+   */
+  wrap?: boolean;
 }
 
 /**
@@ -76,11 +81,16 @@ export function StatusPill({
   status,
   testId,
   pulsing = false,
+  wrap = false,
 }: StatusPillProps): ReactNode {
   return (
     <Badge
       {...STATUS_PILL_PROPS}
       leftSection={<StatusDot status={status} color={color} pulsing={pulsing} />}
+      classNames={{
+        root: wrap ? `${classes.pill} ${classes.wrapPill}` : classes.pill,
+        label: wrap ? `${classes.word} ${classes.wrapWord}` : classes.word,
+      }}
       data-testid={testId}
       data-status={status}
     >

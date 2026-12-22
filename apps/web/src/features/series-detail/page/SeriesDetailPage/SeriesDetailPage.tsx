@@ -4,6 +4,7 @@ import type { SeriesDetail } from '@aio/contract';
 import { Alert, Anchor, Button, Group, Stack, Title } from '@mantine/core';
 import { TargetIcon } from '@phosphor-icons/react';
 import { useApi } from '../../../../shared/api';
+import { useAssistantItem } from '../../../../shared/assistant/item-registry';
 import { CategoryText, EntityHeader, TID, UI } from '../../../../shared/ui';
 import { SeriesActivityZone } from '../../components/SeriesActivityZone';
 import { SeriesChecklistCard } from '../../components/SeriesChecklistCard';
@@ -74,6 +75,19 @@ export function SeriesDetailPage({
 
   const [serverSeries, setServerSeries] = useState<SeriesDetail | null>(null);
   const series = serverSeries ?? seriesQuery.data ?? null;
+  useAssistantItem(
+    series
+      ? {
+          kind: 'series',
+          id: series.id,
+          title: series.title,
+          request: `Work on the "${series.title}" series`,
+          fieldLabels: Object.fromEntries(
+            series.fieldDefinitions.map((def) => [def.key, def.label]),
+          ),
+        }
+      : null,
+  );
 
   // A new series id starts from the server's answer for that series, never the previous one.
   useEffect(() => {
@@ -247,7 +261,10 @@ export function SeriesDetailPage({
       {series && planRefusal ? (
         <Alert color="red" variant="light" role="alert">
           {`Channel output plan is not ready: ${planRefusal} `}
-          <Anchor href={`/channels/${encodeURIComponent(channelId)}#production-plan`}>
+          <Anchor
+            href={`/channels/${encodeURIComponent(channelId)}#production-plan`}
+            className={classes.planLink}
+          >
             {UI.channelPlanLink.name}
           </Anchor>
         </Alert>
@@ -276,7 +293,11 @@ export function SeriesDetailPage({
             onToggleExpanded={() => setChecklistExpanded((current) => !current)}
           />
 
-          <PlannedEpisodesCard series={series} />
+          <PlannedEpisodesCard
+            series={series}
+            writePending={actions.writePending}
+            onProduceEpisode={(episodeId) => void actions.produceEpisode(episodeId)}
+          />
         </>
       ) : (
         <SeriesCardsSkeleton />

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Box, UnstyledButton } from '@mantine/core';
 import { CaretDownIcon } from '@phosphor-icons/react';
 import { TID } from '../../../../shared/ui';
@@ -18,6 +18,8 @@ export interface ExpandableRowProps {
    * own line — an item that also carries a detail under it must not report that detail as the row.
    */
   testIdOn?: 'item' | 'control';
+  /** Optional interactive controls rendered inside the list item outside the toggle button. */
+  afterControl?: ReactNode;
   children: ReactNode;
 }
 
@@ -38,9 +40,11 @@ export function ExpandableRow({
   itemClassName,
   detail,
   testIdOn = 'item',
+  afterControl,
   children,
 }: ExpandableRowProps): ReactNode {
   const [expanded, setExpanded] = useState(false);
+  const caretRef = useRef<HTMLDivElement>(null);
 
   return (
     <Box
@@ -54,14 +58,33 @@ export function ExpandableRow({
         data-testid={testIdOn === 'control' ? testId : TID.rowToggle}
         data-expanded={expanded ? 'true' : 'false'}
         aria-expanded={expanded}
-        onClick={() => setExpanded((open) => !open)}
+        onClick={(event) => {
+          if (!expanded) {
+            setExpanded(true);
+            return;
+          }
+          // Clicking opened content inside the row keeps it open (`RULE-inside-press-keeps-open`);
+          // keyboard activation (`detail === 0`) or clicking the caret control collapses it.
+          if (
+            event.detail === 0 ||
+            (caretRef.current && caretRef.current.contains(event.target as Node))
+          ) {
+            setExpanded(false);
+          }
+        }}
+        onKeyDown={(event) => {
+          if (expanded && event.key === 'Escape') {
+            event.stopPropagation();
+            setExpanded(false);
+          }
+        }}
       >
         {children}
         {/*
          * The visual disclosure cue, in the row's own fixed end column (P2-R8): decorative, because
          * the row's `aria-expanded` already says whether it is open, and never a second control.
          */}
-        <Box className={classes.caretCell}>
+        <Box ref={caretRef} className={classes.caretCell}>
           <CaretDownIcon
             size={16}
             aria-hidden
@@ -70,6 +93,7 @@ export function ExpandableRow({
           />
         </Box>
       </UnstyledButton>
+      {afterControl}
       {detail}
     </Box>
   );

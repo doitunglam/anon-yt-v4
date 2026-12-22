@@ -22,7 +22,10 @@
  * 4. every text line in the row shares one line-height ratio, so no component inflates its own line
  *    box above its siblings' (`--mantine-line-height-sm` for `sm` text);
  * 5. with `lineBox`, every row is exactly that tall and paints that line height (a step header:
- *    `32px`, its review control included).
+ *    `32px`, its review control included);
+ * 6. with `lineGapMax`, a row that paints more than one line (a two-line planned-episode row below
+ *    `md`, P4-R3) leaves at most that gap between one painted line and the next: nothing reserves
+ *    empty height between the title and the pill / `Produce` / caret line.
  *
  * `partners` index-pairs each row with one more element that must sit on the same line, so a channel
  * card's status pill can be proved against its name without an identity of its own.
@@ -69,6 +72,12 @@ export interface RowRhythmOptions {
   lineHeight?: boolean;
   /** Largest allowed line box ÷ font size. Mantine's body token is `~1.55`; `sm` is `1.55`. @default 1.75 */
   lineHeightRatioMax?: number;
+  /**
+   * Largest allowed gap in px between consecutive painted lines inside one row (text line boxes,
+   * icons and controls read as in check 3; lines a clamp hides are not painted). Off by default;
+   * a two-line row passes the resolved `xs` spacing token.
+   */
+  lineGapMax?: number;
 }
 
 /** What one measurement is handed: the rows, their optional line partners, and the options. */
@@ -90,6 +99,8 @@ interface Measured {
   fontSize: number;
   /** Whether this measured thing is text (only text carries the line-height token rule). */
   text: boolean;
+  /** A text line an `overflow` ancestor clips away entirely (a line clamp's hidden lines). */
+  clipped?: boolean;
 }
 
 /** Measures one list of rows and returns every violation, each naming the row and the pixels. */
@@ -202,7 +213,26 @@ export function measureRowRhythm({ rows, partners = [], options = {} }: RowRhyth
         if (text.length > 0 && parent && isVisible(parent) && !isVisuallyHidden(parent)) {
           const range = document.createRange();
           range.selectNodeContents(node);
-          lines.push(...measureText(parent, rangeRects(range), text));
+          const clips: DOMRect[] = [];
+          for (
+            let el: Element | null = parent;
+            el && el !== root.parentElement;
+            el = el.parentElement
+          ) {
+            const style = window.getComputedStyle(el);
+            if (style.overflow !== 'visible' || style.overflowY !== 'visible') {
+              clips.push(el.getBoundingClientRect());
+            }
+            if (el === root) break;
+          }
+          lines.push(
+            ...measureText(parent, rangeRects(range), text).map((line) => ({
+              ...line,
+              clipped: clips.some(
+                (clip) => line.centre > clip.bottom + 1 || line.centre < clip.top - 1,
+              ),
+            })),
+          );
         }
         node = walker.nextNode();
       }
@@ -459,6 +489,34 @@ export function measureRowRhythm({ rows, partners = [], options = {} }: RowRhyth
         if (Math.abs(painted - lineBox) > tolerance) {
           problems.push(
             `${where} paints a ${round(painted)} text line box, not the ${lineBox}px line box (max ±${tolerance}px)`,
+          );
+        }
+      }
+    }
+  }
+
+  // 6. Line gap: the painted lines of one row follow each other with no reserved space between.
+  if (options.lineGapMax !== undefined) {
+    const maxGap = options.lineGapMax;
+    for (const target of targets) {
+      const where = `${label}: row ${target.index + 1} "${target.name}"`;
+      const items = [...textLines(target.roots), ...marks(target.roots)]
+        .filter((item) => !item.clipped)
+        .sort((a, b) => a.top - b.top);
+      const lines: Array<{ top: number; bottom: number; kind: string }> = [];
+      for (const item of items) {
+        const last = lines.at(-1);
+        if (last && item.top < last.bottom - tolerance) {
+          last.bottom = Math.max(last.bottom, item.bottom);
+        } else {
+          lines.push({ top: item.top, bottom: item.bottom, kind: item.kind });
+        }
+      }
+      for (let index = 1; index < lines.length; index += 1) {
+        const gap = lines[index]!.top - lines[index - 1]!.bottom;
+        if (gap > maxGap + tolerance) {
+          problems.push(
+            `${where}: line ${index + 1} (${lines[index]!.kind}) starts ${round(gap)} below line ${index} (${lines[index - 1]!.kind}), more than the ${round(maxGap)} line gap (max +${tolerance}px)`,
           );
         }
       }

@@ -2,10 +2,12 @@ diff --git a/apps/web/src/features/series-detail/components/PlannedEpisodesCard/
 index ed34557..fdacc51 100644
 --- a/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
 +++ b/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
-@@ -53,7 +53,26 @@ function EpisodeItem({ episode }: { episode: PlannedEpisode }): ReactNode {
-  * the server returned, with a detail that expands by click or `Enter` (`REQ-series-ui-007.S3`).
-  */
- export function PlannedEpisodesCard({ series }: PlannedEpisodesCardProps): ReactNode {
+@@ -156,7 +156,26 @@
+ export function PlannedEpisodesCard({
+   series,
+   writePending,
+   onProduceEpisode,
+ }: PlannedEpisodesCardProps): ReactNode {
 -  const episodes = plannedEpisodes(series);
 +  // FAULT: before approval, show the plan's proposed slate as if it were planned episodes
 +  // (REQ-series-014 N2, REQ-series-ui-006 N1).

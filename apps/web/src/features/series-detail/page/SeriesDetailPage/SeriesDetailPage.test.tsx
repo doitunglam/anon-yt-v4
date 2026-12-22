@@ -958,14 +958,21 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
     expect(note).toHaveAttribute('aria-expanded', 'true');
     expect(checklistSection().getByText(LONG_NOTE)).toBeVisible();
 
-    const episode = PLAN.episodes[0]!.title;
-    const more = byId(episodesSection(), UI.fadeClampExpand(`details of ${episode}`));
-    more.focus();
+    // A planned-episode row's one disclosure is its caret toggle (P4-R3: the title link, pill,
+    // Produce and caret are siblings). Opening it shows the full pitch, with no second `Show all`
+    // control inside the opened row and no hover layer (P2-R8).
+    const episode = PLAN.episodes[0]!;
+    const episodeToggle = within(episodeRows()[0]!).getByTestId(TID.rowToggle);
+    expect(episodeToggle).toHaveAttribute('aria-expanded', 'false');
+    episodeToggle.focus();
     await user.keyboard('{Enter}');
-    expect(byId(episodesSection(), UI.fadeClampCollapse(`details of ${episode}`))).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    expect(episodeToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(episodesSection().getByText(episode.pitch)).toBeVisible();
+    expect(
+      episodesSection().queryByRole(UI.fadeClampExpand(`details of ${episode.title}`).role, {
+        name: UI.fadeClampExpand(`details of ${episode.title}`).name,
+      }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
   });
 
@@ -1010,9 +1017,9 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
     const approved = clientWith({ ...APPROVED, plan: PLAN, episodes: materialized(PLAN) });
     renderSeriesDetail(approved.client);
     await waitForDetail();
-    // A planned-episode row is its own control (`TID.episodeRow` is the line itself, so the detail
-    // under it is never measured as part of the row).
-    const episodeToggle = episodeRows()[0]!;
+    // A planned-episode row's one disclosure is its caret toggle (P4-R3); `TID.episodeRow` is the
+    // line itself, so the detail under it is never measured as part of the row.
+    const episodeToggle = within(episodeRows()[0]!).getByTestId(TID.rowToggle);
     expect(episodeToggle).toHaveAttribute('aria-expanded', 'false');
     episodeToggle.focus();
     await user.keyboard('{Enter}');
@@ -1340,7 +1347,8 @@ describe('REQ-series-ui-007/008 row disclosure caret', () => {
     renderSeriesDetail(approved.client);
     await waitForDetail();
 
-    const episode = episodeRows()[0]!;
+    // P4-R3: the planned-episode row's one disclosure button is its caret toggle.
+    const episode = within(episodeRows()[0]!).getByTestId(TID.rowToggle);
     expect(episode).toHaveAttribute('aria-expanded', 'false');
     expect(within(episode).getByTestId(TID.rowCaret)).toBeVisible();
     expect(within(episode).getByTestId(TID.rowCaret)).toHaveAttribute('aria-hidden', 'true');

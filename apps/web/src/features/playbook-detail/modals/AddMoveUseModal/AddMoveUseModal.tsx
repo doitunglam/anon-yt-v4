@@ -104,6 +104,7 @@ export function AddMoveUseModal({
             withAsterisk
             maxLength={CUT_REF_MAX_CHARS}
             readOnly={writePending}
+            spellCheck={false}
             data-autofocus
             {...form.getInputProps('cutRef')}
           />
