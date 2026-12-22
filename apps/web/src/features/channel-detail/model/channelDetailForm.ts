@@ -338,6 +338,7 @@ export function undoRemoveAttributeRow(
 /** Ensures a newly focused control inside a scrollable drawer clears sticky headers and edges. */
 export function keepFocusedInView(target: EventTarget | null): void {
   if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return;
+  if (target.closest('[data-editor-footer]')) return;
   target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
 
