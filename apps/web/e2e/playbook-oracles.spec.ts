@@ -456,15 +456,11 @@ test.describe('Playbook UI quality oracles', () => {
         await expectTokenForms(opened.page, `${label} :: /playbook/$moveId`);
         await expectMinFontSize(opened.page, `${label} :: /playbook/$moveId`);
 
-        // Expand a checklist row and a move-use row via keyboard Enter; verify no inner scrollbar.
-        const firstCheckToggle = byUi(opened.page, UI.moveChecklistSection)
-          .getByTestId(TID.moveRowToggle)
-          .first();
-        await expect(firstCheckToggle).toBeVisible();
-        await firstCheckToggle.focus();
-        await opened.page.keyboard.press('Enter');
-        await expect(firstCheckToggle).toHaveAttribute('aria-expanded', 'true');
-        await expectNoInnerScrollbars(opened.page, `${label} :: expanded checklist row`);
+        // A check is whole at rest with no control (`RULE-checklist`); a move-use row expands on
+        // Enter. Neither grows an inner scrollbar.
+        const firstCheck = opened.page.getByTestId(TID.moveChecklistRow).first();
+        await expect(firstCheck).toBeVisible();
+        await expect(firstCheck.getByRole('button')).toHaveCount(0);
 
         const firstUseToggle = byUi(opened.page, UI.moveUsesSection)
           .getByTestId(TID.moveRowToggle)
