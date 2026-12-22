@@ -11,6 +11,7 @@ import {
   Textarea,
   TextInput,
   Title,
+  useMantineTheme,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import {
@@ -69,7 +70,8 @@ export function EditSeriesModal({
   onSave,
   onClose,
 }: EditSeriesModalProps): ReactNode {
-  const stacked = useMediaQuery('(max-width: 47.99em)');
+  const theme = useMantineTheme();
+  const stacked = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.01em))`);
   const [basics, setBasics] = useState<SeriesBasics>(() => seriesBasics(series));
   const [drafts, setDrafts] = useState<Record<string, string>>(() =>
     Object.fromEntries(seriesFieldRows(series).map((row) => [row.key, row.value])),

@@ -96,7 +96,7 @@ Use Mantine `Title` and `Text` exclusively (nothing under `12.5px`):
   - `Button`: `defaultProps: { size: 'sm', radius: 'xs' }` (override to `mih={{ base: 44, sm: 'auto' }}` on mobile touch actions)
   - `Card`: `defaultProps: { withBorder: true, padding: 'md', radius: 'md' }` (no resting `shadow`)
   - `TextInput`, `Textarea`, `Select`: `defaultProps: { size: 'sm', radius: 'sm' }`
-  - `Drawer`: `defaultProps: { radius: 'lg' }`
+  - `Drawer`: `defaultProps: { radius: 0 }` (flush right-edge drawer from `sm` up; bottom sheet overrides top corners to `lg` below `sm`)
   - `Badge`: reserved for status (`EntityStatusBadge` dot pill; see §12.4)
 
 ---
@@ -452,7 +452,7 @@ Use the first suitable step: effect-naming label, sentence control, `(i)` click/
   - Conditional `ActivityZone` (omitted when idle; anchor links point to `#production-plan`).
   - `Production plan`: info Drawer, `Add output`, vertical Timeline, review switches and shared-grid output rows; no inline legend or unrequested counts.
   - `Asked for each series and episode` card: read-only table (`Field | Asked when a… | Filled by | Description`) + `Edit fields` button opening the series/episode attribute-table `Drawer`.
-- **Preserved Stage 1 invariants:** CAS writes (`basePlan`, `baseDefinitions`) + rollback on error/`CONFLICT`, pending-to-settled action toasts for explicit writes (`useActionToast`; passive submits follow §13), draft survival across refetches + `Changed elsewhere` (`REQ-channel-019`), editor drawers close on success (DR8 supersedes round-2 arbitration A, 2026-12-22), `44px` mobile touch floor, keyboard DnD + `Move up`/`Move down`, zero horizontal scroll at `320px`, and both light/dark schemes at WCAG AA contrast.
+- **Preserved Stage 1 invariants:** CAS writes (`basePlan`, `baseDefinitions`) + rollback on error/`CONFLICT`, pending-to-settled action toasts for explicit writes (`useActionToast`; passive submits follow §13), draft survival across refetches + `Changed elsewhere` (`REQ-channel-019`), editor drawers close on success (DR8 supersedes round-2 arbitration A, 2026-12-22), `44px` mobile touch floor, keyboard DnD (`RULE-reorder`), zero horizontal scroll at `320px`, and both light/dark schemes at WCAG AA contrast.
 
 ## 13. Passive submit: debounce and batch (`RULE-passive-submit`)
 
