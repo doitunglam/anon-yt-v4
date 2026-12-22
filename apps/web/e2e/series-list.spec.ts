@@ -151,6 +151,8 @@ test('[REQ-series-ui-001.S1] a series card and its avatar tile are drawn exactly
     });
   };
   const channelLook = await look('/channels', TID.channelCard);
-  expect(channelLook.avatarWidth).toBe(48);
+  // 17px comes from the card's own CSS module: Mantine's default here means its stylesheet loaded
+  // last and overrides ours on every page (`RULE-style-order`).
+  expect(channelLook).toMatchObject({ avatarWidth: 48, avatarFont: '17px' });
   expect(await look(`/channels/${channel.id}/series`, TID.seriesRow)).toEqual(channelLook);
 });

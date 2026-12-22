@@ -357,7 +357,7 @@
   "scripts/seeded-faults/96-proposal-card-nested-framed-rows.patch": "d8d89890da6ab4a81437201df2bdbd9511e0d5c47e2c64708f491fb197e68ac1",
   "scripts/seeded-faults/97-assistant-panel-toast-covers-card.patch": "28790d1dbdfaebdee5172ef1d92bab647fbc41dc658b18f90c543a749740618a",
   "scripts/seeded-faults/98-assistant-raw-lowercase-enum.patch": "155f24b1f8b00f9cd3eab51b6196564db27813a30a51d591e163b6a36d2e9d18",
-  "scripts/seeded-faults/run.mjs": "6f1119be1fd97308b475e8030dc950bada6fc2b4b9494fd7e8702689f51e9f12",
+  "scripts/seeded-faults/run.mjs": "43512b4b821d43eeee4df7dcb79a97f17342cd4e802fed7b9bf47725bc4a8b72",
   "scripts/spec-coverage.mjs": "786ef0de5e71e514259f963d88947294e6632c9a9cde2c9f31a87b14c88661e6",
   "scripts/spec-coverage.test.mjs": "f9196fc722d2376ab7cf8da96fb2bdad88f7007fd3705dd3d218d8332568fdf4"
 }
