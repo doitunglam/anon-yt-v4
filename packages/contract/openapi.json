@@ -205,6 +205,9 @@
                         ],
                         "type": "string"
                       },
+                      "replaced": {
+                        "type": "boolean"
+                      },
                       "prompt": {
                         "type": "string"
                       },
@@ -359,6 +362,9 @@
                         "cancelled"
                       ],
                       "type": "string"
+                    },
+                    "replaced": {
+                      "type": "boolean"
                     },
                     "prompt": {
                       "type": "string"

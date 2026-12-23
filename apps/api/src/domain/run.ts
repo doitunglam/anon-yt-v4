@@ -28,6 +28,38 @@ export interface Run {
   updatedAt: Date;
 }
 
+/** The episode, series plan or playbook move a run works on; `null` when it works on none. */
+function subjectKey({ kind, episodeId, seriesId, moveId }: Run): string | null {
+  const id =
+    kind === 'episode'
+      ? episodeId
+      : kind === 'series_plan'
+        ? seriesId
+        : kind === 'playbook-move'
+          ? moveId
+          : null;
+  return id ? `${kind}:${id}` : null;
+}
+
+/** The ids of the runs that a newer run of the same subject has replaced, whatever its status. */
+export function replacedRunIds(runs: readonly Run[]): Set<string> {
+  const newest = new Map<string, number>();
+  for (const run of runs) {
+    const key = subjectKey(run);
+    if (key) {
+      newest.set(key, Math.max(newest.get(key) ?? 0, run.createdAt.getTime()));
+    }
+  }
+  return new Set(
+    runs
+      .filter((run) => {
+        const key = subjectKey(run);
+        return key !== null && run.createdAt.getTime() < newest.get(key)!;
+      })
+      .map((run) => run.id),
+  );
+}
+
 export class RunNotFoundError extends Error {
   readonly runId: string;
 

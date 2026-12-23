@@ -15,7 +15,8 @@ const GROUP_OF: Record<JobStatus, JobGroup> = {
 export function groupJobs(jobs: readonly Job[]): Record<JobGroup, Job[]> {
   const groups: Record<JobGroup, Job[]> = { needsYou: [], running: [], finished: [] };
   for (const job of [...jobs].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))) {
-    groups[GROUP_OF[job.status]].push(job);
+    // A failed run that a newer run has replaced asks nothing of the owner any more.
+    groups[job.status === 'failed' && job.replaced ? 'finished' : GROUP_OF[job.status]].push(job);
   }
   return groups;
 }
