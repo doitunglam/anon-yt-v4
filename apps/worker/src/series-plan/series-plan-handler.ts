@@ -293,7 +293,7 @@ export async function executeSeriesPlanJob(
 
     if (result.outcome === 'unapproved') {
       const failedTask: SeriesPlanTaskName = 'series.plan.review';
-      const failedError = `Checklist did not pass after ${result.reviewRounds.length} rounds`;
+      const failedError = `Checklist did not pass after ${result.reviewRounds.length} round${result.reviewRounds.length === 1 ? '' : 's'}`;
       const stored = await deps.seriesStore.markFailed({
         seriesId,
         failedTask,

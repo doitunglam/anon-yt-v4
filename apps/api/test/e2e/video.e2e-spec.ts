@@ -66,6 +66,12 @@ function stepSummary(episode: EpisodeDetail) {
   ]);
 }
 
+const UNCHANGED_ROUNDS = {
+  seriesPlanReviewRounds: 3,
+  playbookMoveReviewRounds: 3,
+  episodeReviewRounds: 3,
+};
+
 describe('episodes HTTP API', () => {
   let e2e: ApiE2eApp;
   /** The rework cases' shared channel and series; every case still seeds its own episode. */
@@ -531,10 +537,16 @@ describe('episodes HTTP API', () => {
     await seedEpisode(e2e, fixture, { id: 'ep_002s3_2', status: 'waiting' });
 
     // M4: the stored cap is 1 until the owner raises it.
-    expect(await getProductionSettings(e2e)).toEqual({ episodesInProduction: 1 });
+    expect(await getProductionSettings(e2e)).toEqual({
+      episodesInProduction: 1,
+      ...UNCHANGED_ROUNDS,
+    });
 
     await removeEpisodeAdmit(e2e);
-    expect(await updateProductionSettings(e2e, 2)).toEqual({ episodesInProduction: 2 });
+    expect(await updateProductionSettings(e2e, 2)).toEqual({
+      episodesInProduction: 2,
+      ...UNCHANGED_ROUNDS,
+    });
     // M4: raising the cap enqueues admission immediately.
     expect(await episodeJobs(e2e)).toEqual([
       {
@@ -543,7 +555,10 @@ describe('episodes HTTP API', () => {
         data: expect.objectContaining({ kind: 'episode:admit' }) as unknown,
       },
     ]);
-    expect(await getProductionSettings(e2e)).toEqual({ episodesInProduction: 2 });
+    expect(await getProductionSettings(e2e)).toEqual({
+      episodesInProduction: 2,
+      ...UNCHANGED_ROUNDS,
+    });
 
     // N3: 0, 11 and a non-integer are refused, and the stored cap stays 2.
     const refused = [
@@ -565,12 +580,21 @@ describe('episodes HTTP API', () => {
         issuesOf(body).map((issue) => issue.path),
         testCase.label,
       ).toContainEqual(['episodesInProduction']);
-      expect(await getProductionSettings(e2e), testCase.label).toEqual({ episodesInProduction: 2 });
+      expect(await getProductionSettings(e2e), testCase.label).toEqual({
+        episodesInProduction: 2,
+        ...UNCHANGED_ROUNDS,
+      });
     }
 
     // The boundary values are accepted and stored.
-    expect(await updateProductionSettings(e2e, 10)).toEqual({ episodesInProduction: 10 });
-    expect(await updateProductionSettings(e2e, 1)).toEqual({ episodesInProduction: 1 });
+    expect(await updateProductionSettings(e2e, 10)).toEqual({
+      episodesInProduction: 10,
+      ...UNCHANGED_ROUNDS,
+    });
+    expect(await updateProductionSettings(e2e, 1)).toEqual({
+      episodesInProduction: 1,
+      ...UNCHANGED_ROUNDS,
+    });
   });
 
   it('[REQ-video-006.S1] approving the first of two proposed outputs keeps the hold; approving the last releases the gate', async () => {

@@ -221,7 +221,7 @@ Index `episodes_status_requested_idx` on `(status, requested_at)`.
 - `EpisodeOutputSchema`, `EpisodeStepViewSchema { step, state, round, outputs: EpisodeOutputSchema[] }`,
   `CutSchema`, `EpisodeDetailSchema { id, seriesId, channelId, order, title, question, pitch, status, linePosition|null, currentStep, activeRunId, failedTask, failedError, checklistExhausted, topic: { seriesPlanStatus }, steps: EpisodeStepViewSchema[], cuts: CutSchema[], createdAt, updatedAt }`.
 - `EpisodeCompositionPropsSchema { fps: 30, width, height, durationInFrames, chapters: { order, audioRef|null, startFrame, words: {text, startFrame}[] }[], cuts: { cutId, startFrame, durationFrames, version: MoveVersionDetail-subset (slots, variants, beats), use: { variant, fills, anchors } }[] }`.
-- `ProductionSettingsSchema { episodesInProduction: int 1..10 }`.
+- `ProductionSettingsSchema { episodesInProduction: int 1..10, seriesPlanReviewRounds, playbookMoveReviewRounds, episodeReviewRounds: int 1..5 (default 3) }`.
 - `PlannedEpisodeSchema` gains `linePosition: number | null`.
 
 | Procedure                   | Method & Path                                           | Input                            | Output                                    |
@@ -235,7 +235,7 @@ Index `episodes_status_requested_idx` on `(status, requested_at)`.
 | `episodes.events`           | `GET /episodes/{episodeId}/events`                      | `{ episodeId, afterSeq? }`       | `eventIterator(AgentEventSchema)`         |
 | `episodes.composition`      | `GET /episodes/{episodeId}/composition`                 | `{ episodeId }`                  | `EpisodeCompositionPropsSchema \| null`   |
 | `production.getSettings`    | `GET /production/settings`                              | —                                | `ProductionSettingsSchema`                |
-| `production.updateSettings` | `PUT /production/settings`                              | `ProductionSettingsSchema`       | `ProductionSettingsSchema`                |
+| `production.updateSettings` | `PUT /production/settings`                              | partial `ProductionSettingsSchema`       | `ProductionSettingsSchema`                |
 
 `CancelledEventSchema` gains optional `reason: z.enum(['owner', 'superseded']).optional()` (non-breaking).
 
@@ -291,7 +291,7 @@ Index `episodes_status_requested_idx` on `(status, requested_at)`.
   **Rework** form (notes) on started steps; **Cuts** table (time range, narration, scene need, move
   link to `/playbook/$moveId`, status); `EpisodePlayer` (`@remotion/player` + `EpisodeComposition`
   from `episodes.composition`), and a draft download link when rendered. Every mutation via `useActionToast`.
-- `features/production-settings/ProductionSettingsPage.tsx`: episodes-in-production number input.
+- `features/production-settings`: the Settings page and its `Production` section (cap and review rounds).
 - Routes: `routes/episodes/$episodeId.tsx`, `routes/settings/index.tsx`, nav link `Settings` in `__root.tsx`.
 
 
@@ -405,7 +405,7 @@ Every write method on `EpisodeRepository` and `ProductionSettingsRepository` is 
 | `failQueuedRun(episodeId, runId, failedTask, failedError, now)` | enqueue failed after commit | CAS on `active_run_id = runId` and `status = 'waiting'`: marks run `failed` + terminal `failed` event, episode `failed` (`checklistExhausted: false`) | `{ failedEvent \| null }` |
 | `revertApprove(episodeId, runId, now)` | admit enqueue failed after gate release | CAS on `active_run_id = runId` and `status = 'waiting'` with `pendingAction.kind === 'resume'`: restores episode `held`, `pendingAction = null` | `void` |
 | `getSettings()` | read `production_settings` | read-only | `ProductionSettings` |
-| `updateSettings(input, now)` | update `episodesInProduction` (1..10) | locks `production_settings` row; validates `1..10`; updates row | `ProductionSettings` |
+| `updateSettings(input, now)` | update the sent settings | locks `production_settings` row; merges and validates the ranges; updates row | `ProductionSettings` |
 
 ---
 

@@ -24,6 +24,7 @@ import type {
 } from '../domain/ports.js';
 import type { Run } from '../domain/run.js';
 import { PlaybookService } from './playbook.service.js';
+import { InMemoryProductionSettingsRepository } from '../testing/in-memory-episodes.js';
 
 function createHarness() {
   const moves = new Map<string, PlaybookMove>();
@@ -525,6 +526,7 @@ function createHarness() {
   };
 
   const service = new PlaybookService({
+    productionSettingsRepository: new InMemoryProductionSettingsRepository(),
     playbookRepository,
     runRepository,
     playbookJobQueue,

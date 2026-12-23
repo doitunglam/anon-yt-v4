@@ -47,7 +47,6 @@ export const PLAYBOOK_DEFAULTS = {
     moderate: 0.6,
     slow: 1.2,
   },
-  maxRounds: 3,
 } as const;
 
 export const MOVE_KEY_REGEX = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;

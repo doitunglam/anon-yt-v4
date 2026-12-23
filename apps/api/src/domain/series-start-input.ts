@@ -5,6 +5,7 @@ import { SERIES_PLAN_DEFAULT_CHECKLIST } from './output-kinds.js';
 import { formatChannelBrief, projectScopedCustomFields } from './custom-fields.js';
 
 export interface BuildStartInputParams {
+  maxRounds: number;
   seriesId: string;
   channelId: string;
   series: {
@@ -74,6 +75,6 @@ export function buildStartInput(params: BuildStartInputParams): SeriesPlanStartI
     ownerNotes,
     previousPlan: series.plan,
     lockedEpisodes: params.lockedEpisodes,
-    maxRounds: 3,
+    maxRounds: params.maxRounds,
   };
 }

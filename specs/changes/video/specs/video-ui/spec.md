@@ -19,14 +19,14 @@ Owner and coordinator UI decisions: round-8 decisions (`D13`–`D18`), Phase 2 a
     - On `/settings`, `UI.channelSwitcher` shows the persisted channel (or `Select channel` placeholder if none); picking a channel persists it and navigates to `/channels/$channelId` without altering settings.
     - On `/episodes/$episodeId`, once `episodes.get` loads, `UI.channelSwitcher` reflects `episode.channelId` and `UI.seriesNav` is enabled linking to `/channels/${episode.channelId}/series`. Picking another channel in `UI.channelSwitcher` persists it and navigates to `/channels/$newChannelId`. Neither route renders `Breadcrumbs`.
     - `UI.channelSwitcher` (and any Mantine `Select` on Video routes) retains keyboard focus when background queries refresh (`UIC-E2`, `P3-R11` / `P3 S6`).
-    - Document titles follow `<subject> — All-in-One Studio`: `{episode.title} — All-in-One Studio` (loading/error fallback `Episode — All-in-One Studio`) and `Production settings — All-in-One Studio`, with zero console errors or 404s over a 10 s idle window.
+    - Document titles follow `<subject> — All-in-One Studio`: `{episode.title} — All-in-One Studio` (loading/error fallback `Episode — All-in-One Studio`) and `Settings — All-in-One Studio`, with zero console errors or 404s over a 10 s idle window.
   - **Decisions**: `P4-R1` (keep `/episodes/$episodeId`; sync `UI.channelSwitcher` and `UI.seriesNav` after `episodes.get` resolves; switching channel navigates to `/channels/$newChannelId`).
 - **Description**: Maps Video's global `/settings` route and channel-owned `/episodes/$episodeId` route onto the Studio desk shell (`AppShell`, sidebar page links, D15 header `Channel` switcher, document `<title>`), keeping keyboard focus intact across refreshes and avoiding `Breadcrumbs`.
 - **MUST**:
   - M1. The sidebar includes `Settings` (`UI.settingsNav`) as an always-enabled page link to `/settings` with `aria-current="page"` when active; `UI.channelSwitcher` on `/settings` shows the persisted channel (or `Select channel`) and navigates to `/channels/$channelId` when a channel is picked.
   - M2. On `/episodes/$episodeId`, once `episodes.get` resolves, `UI.channelSwitcher` displays `episode.channelId`'s channel and enables `UI.seriesNav` to `/channels/${episode.channelId}/series`; picking a different channel in `UI.channelSwitcher` navigates to `/channels/$newChannelId`.
   - M3. `UI.channelSwitcher` and any Mantine `Select` on Video routes retain focus when queries refresh (`UIC-E2`).
-  - M4. `/episodes/$episodeId` sets `<title>` `{episode.title} — All-in-One Studio` (fallback `Episode — All-in-One Studio`) and `/settings` sets `Production settings — All-in-One Studio`, with zero console errors or 404s.
+  - M4. `/episodes/$episodeId` sets `<title>` `{episode.title} — All-in-One Studio` (fallback `Episode — All-in-One Studio`) and `/settings` sets `Settings — All-in-One Studio`, with zero console errors or 404s.
 - **MUST NOT**:
   - N1. Never disable `Settings` when no channel is selected in `UI.channelSwitcher`.
   - N2. Never render `Breadcrumbs` on `/episodes/$episodeId` or `/settings`, or render an `<h1>` inside the shell header (`D15`).
@@ -57,7 +57,7 @@ Layers: ut, web-e2e
 
 - **Given** `/episodes/ep_1` (`title: "Why Debt Matters"`) and `/settings`
 - **When** each route loads and stays idle for 10 s
-- **Then** `<title>` reads `"Why Debt Matters — All-in-One Studio"` on episode detail and `"Production settings — All-in-One Studio"` on settings, with zero console errors or 404s
+- **Then** `<title>` reads `"Why Debt Matters — All-in-One Studio"` on episode detail and `"Settings — All-in-One Studio"` on settings, with zero console errors or 404s
 
 ---
 
@@ -500,28 +500,32 @@ Layers: ut, web-e2e, ui, visual
 
 ---
 
-### REQ-video-ui-009: Production settings page (`/settings`)
+### REQ-video-ui-009: Settings page (`/settings`), Production section
 
 - **v3 sources**: `[REQ-configuration]`, `[REQ-episode-cap]`, `[REQ-action-feedback]`, `[RULE-mantine-only]`, `[RULE-mantine-full]`, `[RULE-concise-copy]`
 - **Checklist**: `A1`, `A2`, `A3`, `B4`, `B7`, `C1`, `C4`, `D4`, `D5`, `E1`, `E2`, `E3`, `F7`, `H1`, `H4` — passes `docs/ui-checklist.md` on `/settings`
 - **Example map**:
-  - **Rules**: M1–M4, N1–N3 below.
+  - **Rules**: M1–M6, N1–N3 below.
   - **Examples**:
-    - `/settings` renders `ProductionSettingsPage` with visible `<h1>` `Production settings`, click-activated `(i)` `About production settings` (`InfoTip` Popover), and a single `Card withBorder` containing `@mantine/form` `useForm` + Mantine `NumberInput` (`Episodes in production (1–10)`, `min={1}`, `max={10}`, `allowDecimal={false}`) and one primary `Button` (`variant="filled"`, `Save`).
+    - `/settings` renders visible `<h1>` `Settings` over titled sections. The `Production` section has an `<h2>`, a click-activated `(i)` `About production settings` (`InfoTip` Popover), four Mantine `NumberInput`s, each with a few words on what it changes (`Episodes in production (1–10)`, `Series plan review rounds (1–5)`, `Playbook move review rounds (1–5)`, `Episode review rounds (1–5)`), and one primary `Button` (`variant="filled"`, `Save`).
     - Loading shows layout-preserving `Skeleton` (`TID.settingsLoading`); load error shows `Alert color="red"` (`TID.settingsLoadError`) with server reason and `Retry`.
-    - Saving valid integer `1..10` runs `production.updateSettings` through `useActionToast` (`Saving production settings…` → `Episodes in production set to <N>`), disables `Save` (`Saving…`) while in flight, and persists across reload.
+    - `Save` is enabled once a value differs from the stored one, sends only the changed values, and the toast names each saved value.
+    - Review rounds start at `3`. A run reads the number when it starts and keeps it, also when retried.
+    - Saving a valid cap runs `production.updateSettings` through `useActionToast` (`Saving production settings…` → `Episodes in production set to <N>`), disables `Save` (`Saving…`) while in flight, and persists across reload.
     - Client validation blocks `0`, `11`, empty, or non-integer input before sending; server errors display persistent specific toast (`Could not save production settings: <reason>`) while preserving the owner's entered value; background query refreshes never overwrite an edited dirty input.
   - **Questions**: None.
 - **Description**: Upgrades `ProductionSettingsPage` (`/settings`) from raw HTML inputs to Mantine `Card`, `@mantine/form`, `NumberInput`, `InfoTip`, and `useActionToast` while preserving `REQ-video-018` M4 behaviour and dirty-draft survival.
 - **MUST**:
-  - M1. `/settings` renders one visible `<h1>` `Production settings`, click-activated `(i)` `About production settings`, Mantine `NumberInput` (`Episodes in production (1–10)`), and one primary `Save` button (`variant="filled"`) using `@mantine/form` `useForm`.
+  - M1. `/settings` renders one visible `<h1>` `Settings` and a titled `Production` section with a click-activated `(i)` `About production settings`, the four Mantine `NumberInput`s, and one primary `Save` button (`variant="filled"`) using `@mantine/form` `useForm`.
   - M2. Loading (`TID.settingsLoading`) and load error (`TID.settingsLoadError` `Alert` with server reason) are distinct from the loaded form.
   - M3. Submitting a valid integer `1..10` runs `production.updateSettings` via `useActionToast` (`Saving production settings…` → `Episodes in production set to <N>`), disables `Save` while pending, and persists across reload.
-  - M4. Out-of-range (`< 1` or `> 10`) or non-integer inputs fail client validation; server refusals keep the entered value and show a persistent specific error toast; background query refreshes never overwrite an edited value.
+  - M5. `Save` sends only the changed values (`production.updateSettings` accepts any non-empty subset), leaves the others stored as they were, and the toast names what was saved.
+  - M6. Review rounds are whole numbers `1..5`, default `3`. Each new series plan, playbook move and episode run takes the stored number; runs in progress and retries keep theirs.
+  - M4. Out-of-range (below `1` or above the field's maximum) or non-integer inputs fail client validation; server refusals keep the entered value and show a persistent specific error toast; background query refreshes never overwrite an edited value.
 - **MUST NOT**:
-  - N1. Never render raw `<input>`, `<label>`, `<button>`, or inline explainer paragraphs on `/settings`.
+  - N1. Never render raw `<input>`, `<label>`, `<button>`, or inline explainer paragraphs on `/settings` (a field's few-word `description` is not a paragraph).
   - N2. Never overwrite an owner's active typed input when `production.getSettings` refetches.
-  - N3. Never send `production.updateSettings` for values outside `1..10` or allow double-submit while saving.
+  - N3. Never send `production.updateSettings` for values outside their range or allow double-submit while saving.
 
 #### Scenario REQ-video-ui-009.S1: Production settings loads, updates cap via useActionToast, and persists across reload
 
@@ -549,6 +553,24 @@ Layers: ut, ui, visual
 - **Given** `/settings` is loading, then fails with `"Settings unavailable"`, then loads `{ episodesInProduction: 1 }`
 - **When** the owner types `5` without saving and a background `production.getSettings` refresh returns `{ episodesInProduction: 2 }`
 - **Then** loading shows `TID.settingsLoading`, error shows `TID.settingsLoadError` naming `"Settings unavailable"`, and the typed `"5"` is not overwritten by the background refresh
+
+#### Scenario REQ-video-ui-009.S4: Review rounds save only what changed, within 1..5
+
+Proves: M5, M6
+Layers: ut, it, ui
+
+- **Given** an installation that never saved review rounds
+- **When** the owner opens `/settings`, tries `6`, then saves two review rounds fields
+- **Then** all three start at `3`, `6` is refused without a request, only the two changed values are sent, the others keep their stored value, and the toast names both
+
+#### Scenario REQ-video-ui-009.S5: Saved review rounds reach new runs and leave runs in progress alone
+
+Proves: M6
+Layers: it
+
+- **Given** a run of each kind that started with one number of review rounds
+- **When** the owner saves another number, then retries the earlier run and starts a new one
+- **Then** the earlier run and its retry keep their number and the new run takes the saved one
 
 ---
 

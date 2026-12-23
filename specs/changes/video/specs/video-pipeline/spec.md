@@ -56,7 +56,7 @@ Layers: ut, api-e2e
   - M1. `selectAdmissions` and `episode:admit` admit at most `cap - producingCount` waiting episodes in ascending `requestedAt` order, transitioning each to `producing` and enqueueing its `pendingAction` job after commit (`start`/`rework` → `episode:start`, `resume` → `episode:resume`, `retry` → `episode:retry` carrying `failedTask` and `retryCount`; never turning `retry` into `episode:resume`).
   - M2. `episodes.get` and `series.get` report 1-based `linePosition` for `waiting` episodes in `requestedAt` order and `null` for non-waiting episodes.
   - M3. Holding an episode frees its slot and triggers admission; approving its last held output re-enters `waiting` with the original `requestedAt` preserved so it precedes later askers.
-  - M4. `production.updateSettings({ episodesInProduction })` validates integer range `1..10`, persists the setting, and enqueues `episode:admit` so newly freed slots admit waiting episodes immediately.
+  - M4. `production.updateSettings` with `episodesInProduction` validates integer range `1..10`, persists the setting, and enqueues `episode:admit` so newly freed slots admit waiting episodes immediately.
 - **MUST NOT**:
   - N1. Admission never admits more episodes than `episodesInProduction` allows (`producingCount <= cap` always).
   - N2. Re-entering `waiting` from `held` never resets `requestedAt` to `now()`.
@@ -134,7 +134,7 @@ Layers: ut
 - **v3 sources**: `[REQ-output-approver]`, `[RULE-checklist-gate]`, `[DES-hold-rule]`
 - **Description**: Every built output runs draft → measure → review → revise on `EpisodeWriterModelPort`, checked against the output type's `checklist` (or the kind's default checklist when empty), up to `maxRounds = 3`. `reviewRun` records every round. When rounds run out with unticked items, the output is `failed`, the episode is `failed` with `failedTask` = the output's canonical task (e.g. `episode.investigation.fact-sheet`) and `checklistExhausted: true`, and no later output or step runs.
 - **MUST**:
-  - M1. Every built output runs draft → measure → review → revise up to `maxRounds = 3` against the output type's checklist (or kind default), persisting all rounds in `reviewRun`.
+  - M1. Every built output runs draft → measure → review → revise up to `maxRounds` (the owner's `episodeReviewRounds`, default `3`, `REQ-video-ui-009`) against the output type's checklist (or kind default), persisting all rounds in `reviewRun`.
   - M2. When `maxRounds` is exhausted with unticked items, the output is saved as `failed`, the step and episode become `failed` with `failedTask = episode.<step>.<kind>` and `checklistExhausted = true`, and execution stops immediately.
 - **MUST NOT**:
   - N1. An output that fails its checklist is never saved as `proposed` or `approved`, even when `approver === "agent"` (full vibe).

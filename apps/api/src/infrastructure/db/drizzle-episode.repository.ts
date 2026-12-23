@@ -8,7 +8,6 @@ import type {
   EpisodeStepId,
   EpisodeStepState,
   EpisodeStepView,
-  ProductionSettings,
 } from '@aio/contract';
 import type { FieldDefinition, OutputPlan } from '@aio/contract';
 import { buildEpisodeCompositionProps } from '@aio/video';
@@ -23,8 +22,9 @@ import {
   type EpisodePendingAction,
   type EpisodeStatus,
 } from '../../domain/episode.js';
-import type { EpisodeRepository, ProductionSettingsRepository } from '../../domain/ports.js';
+import type { EpisodeRepository } from '../../domain/ports.js';
 import type { AppDatabase } from './client.js';
+import { readProductionSettings } from './drizzle-production-settings.repository.js';
 import {
   channelsTable,
   cutsTable,
@@ -33,7 +33,6 @@ import {
   episodesTable,
   playbookMoveUsesTable,
   playbookMoveVersionsTable,
-  productionSettingsTable,
   runEventsTable,
   runsTable,
   seriesTable,
@@ -42,7 +41,6 @@ import {
   type EpisodeRow,
   type EpisodeStepRow,
   type NewRunRow,
-  type ProductionSettingsRow,
   type SeriesRow,
 } from './schema.js';
 
@@ -249,7 +247,7 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
         throw new EpisodeValidationError(refusal);
       }
 
-      const startInput = this.buildStartInput(locked.row, channel, 'investigation', null);
+      const startInput = await this.buildStartInput(tx, locked.row, channel, 'investigation', null);
       const queuedEvent = await this.insertRun(tx, {
         runId: ids.runId,
         traceId: ids.traceId,
@@ -454,7 +452,13 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
       }
 
       const channel = await this.lockChannel(tx, locked.row.channelId);
-      const startInput = this.buildStartInput(locked.row, channel, input.step, input.notes);
+      const startInput = await this.buildStartInput(
+        tx,
+        locked.row,
+        channel,
+        input.step,
+        input.notes,
+      );
       const queuedEvent = await this.insertRun(tx, {
         runId: input.runId,
         traceId: input.traceId,
@@ -735,12 +739,14 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
     return validation.valid ? null : (validation.refusal ?? 'Channel output plan is invalid');
   }
 
-  private buildStartInput(
+  private async buildStartInput(
+    tx: Tx,
     row: EpisodeRow,
     channel: ChannelRow,
     fromStep: EpisodeStepId,
     notes: string | null,
-  ): EpisodeStartInput {
+  ): Promise<EpisodeStartInput> {
+    const settings = await readProductionSettings(tx);
     return {
       episodeId: row.id,
       seriesId: row.seriesId,
@@ -753,7 +759,7 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
         types: channel.outputTypes ?? [],
         salvage: channel.salvage as 'ai' | 'manual',
       },
-      maxRounds: 3,
+      maxRounds: settings.episodeReviewRounds,
     };
   }
 
@@ -1025,51 +1031,5 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
         : new Date(row.updatedAt)
       ).toISOString(),
     };
-  }
-}
-
-export class DrizzleProductionSettingsRepository implements ProductionSettingsRepository {
-  constructor(private readonly db: AppDatabase) {}
-
-  async getSettings(): Promise<ProductionSettings> {
-    const rows = await this.db
-      .select()
-      .from(productionSettingsTable)
-      .where(eq(productionSettingsTable.id, 'default'));
-    const row = rows[0] as ProductionSettingsRow | undefined;
-    return { episodesInProduction: row ? Number(row.episodesInProduction) : 1 };
-  }
-
-  async updateSettings(input: ProductionSettings, now: Date): Promise<ProductionSettings> {
-    if (
-      !Number.isInteger(input.episodesInProduction) ||
-      input.episodesInProduction < 1 ||
-      input.episodesInProduction > 10
-    ) {
-      throw new EpisodeValidationError('episodesInProduction must be an integer 1..10');
-    }
-    return this.db.transaction(async (tx) => {
-      const rows = await tx
-        .select()
-        .from(productionSettingsTable)
-        .where(eq(productionSettingsTable.id, 'default'))
-        .for('update');
-      if (!rows[0]) {
-        await tx
-          .insert(productionSettingsTable)
-          .values({
-            id: 'default',
-            episodesInProduction: input.episodesInProduction,
-            updatedAt: now,
-          })
-          .onConflictDoNothing();
-      } else {
-        await tx
-          .update(productionSettingsTable)
-          .set({ episodesInProduction: input.episodesInProduction, updatedAt: now })
-          .where(eq(productionSettingsTable.id, 'default'));
-      }
-      return { episodesInProduction: input.episodesInProduction };
-    });
   }
 }

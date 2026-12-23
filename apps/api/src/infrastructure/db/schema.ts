@@ -248,6 +248,9 @@ export const cutsTable = pgTable(
 export const productionSettingsTable = pgTable('production_settings', {
   id: text('id').primaryKey().default('default'),
   episodesInProduction: integer('episodes_in_production').notNull().default(1),
+  seriesPlanReviewRounds: integer('series_plan_review_rounds').notNull().default(3),
+  playbookMoveReviewRounds: integer('playbook_move_review_rounds').notNull().default(3),
+  episodeReviewRounds: integer('episode_review_rounds').notNull().default(3),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

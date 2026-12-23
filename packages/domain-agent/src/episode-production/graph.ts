@@ -375,7 +375,7 @@ export function buildEpisodeProductionGraph(
       );
       throw new ChecklistExhausted(
         taskName,
-        `Checklist did not pass after ${state.maxRounds} rounds`,
+        `Checklist did not pass after ${state.maxRounds} round${state.maxRounds === 1 ? '' : 's'}`,
       );
     }
 

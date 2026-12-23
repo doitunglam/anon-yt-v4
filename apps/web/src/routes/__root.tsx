@@ -143,7 +143,7 @@ function RootLayout() {
         : playbookActive
           ? 'Playbook'
           : settingsActive
-            ? 'Production settings'
+            ? 'Settings'
             : channelsActive
               ? 'Channels'
               : 'Jobs');

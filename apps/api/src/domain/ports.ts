@@ -42,6 +42,7 @@ import type {
   EpisodeDetail,
   EpisodeStepId,
   ProductionSettings,
+  UpdateProductionSettingsInput,
 } from '@aio/contract';
 
 export interface StartJobPayload {
@@ -348,7 +349,7 @@ export interface EpisodeJobQueue {
 export interface ProductionSettingsRepository {
   getSettings(): Promise<ProductionSettings>;
   /** Locks the settings row, validates 1..10, and writes only `episodes_in_production`. */
-  updateSettings(input: ProductionSettings, now: Date): Promise<ProductionSettings>;
+  updateSettings(input: UpdateProductionSettingsInput, now: Date): Promise<ProductionSettings>;
 }
 
 /**

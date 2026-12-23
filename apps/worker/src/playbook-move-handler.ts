@@ -407,7 +407,7 @@ export async function executePlaybookMoveJob(
 
     if (result.outcome === 'unapproved') {
       const failedTask: PlaybookMoveTaskName = 'playbook.move.review';
-      const failedError = `Checklist did not pass after ${result.reviewRounds.length} rounds`;
+      const failedError = `Checklist did not pass after ${result.reviewRounds.length} round${result.reviewRounds.length === 1 ? '' : 's'}`;
       const writeResult = await deps.moveStore.markFailed({
         versionId,
         failedTask,

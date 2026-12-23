@@ -415,7 +415,7 @@ describe('Video shell navigation', () => {
     cleanup();
     renderVideoShell('/settings');
     await screen.findByRole(UI.settingsHeading.role, { name: UI.settingsHeading.name, level: 1 });
-    expect(document.title).toBe('Production settings — All-in-One Studio');
+    expect(document.title).toBe('Settings — All-in-One Studio');
   });
 
   it('never renders a stray settings testid without the route', () => {

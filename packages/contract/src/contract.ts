@@ -515,14 +515,14 @@ export const contract = {
       .route({
         method: 'GET',
         path: '/production/settings',
-        summary: 'Get production settings (episodes in production cap)',
+        summary: 'Get production settings (episodes in production and review rounds)',
       })
       .output(ProductionSettingsSchema),
     updateSettings: oc
       .route({
         method: 'PUT',
         path: '/production/settings',
-        summary: 'Update the episodes-in-production cap and admit waiting episodes',
+        summary: 'Update the sent production settings and admit waiting episodes',
       })
       .input(UpdateProductionSettingsInputSchema)
       .output(ProductionSettingsSchema),

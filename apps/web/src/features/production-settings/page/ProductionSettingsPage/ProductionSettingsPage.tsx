@@ -1,80 +1,17 @@
-import {
-  Alert,
-  Box,
-  Button,
-  Group,
-  NumberInput,
-  Paper,
-  Skeleton,
-  Stack,
-  Title,
-} from '@mantine/core';
-import { useForm } from '@mantine/form';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { Alert, Button, Skeleton, Stack, Title } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
 import { useApi } from '../../../../shared/api';
-import { InfoTip, TID, useActionToast } from '../../../../shared/ui';
-import classes from './ProductionSettingsPage.module.css';
+import { TID, UI } from '../../../../shared/ui';
+import { ProductionSection } from '../../components/ProductionSection';
 
-/** Edits the admission limit for episode production. */
+/** The owner's settings, one titled section per area. */
 export function ProductionSettingsPage() {
   const { orpc } = useApi();
-  const queryClient = useQueryClient();
-  const { runWithToast } = useActionToast();
-  const edited = useRef(false);
-  const form = useForm({
-    mode: 'controlled',
-    initialValues: { episodesInProduction: 1 as number | string },
-    validate: {
-      episodesInProduction: (value) =>
-        Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 10
-          ? null
-          : 'Enter a whole number from 1 to 10',
-    },
-  });
   const settingsQuery = useQuery(orpc.production.getSettings.queryOptions());
-  const update = useMutation(orpc.production.updateSettings.mutationOptions());
-
-  useEffect(() => {
-    if (settingsQuery.data && !edited.current) {
-      form.setFieldValue('episodesInProduction', settingsQuery.data.episodesInProduction);
-    }
-  }, [settingsQuery.data]);
-
-  const save = form.onSubmit(async ({ episodesInProduction }) => {
-    try {
-      await runWithToast(
-        async () => {
-          const updated = await update.mutateAsync({
-            episodesInProduction: Number(episodesInProduction),
-          });
-          edited.current = false;
-          form.setFieldValue('episodesInProduction', updated.episodesInProduction);
-          await queryClient.invalidateQueries({ queryKey: orpc.production.getSettings.key() });
-          return updated;
-        },
-        {
-          pending: 'Saving production settings…',
-          success: (updated) => `Episodes in production set to ${updated.episodesInProduction}`,
-          errorPrefix: 'Could not save production settings',
-        },
-      );
-    } catch {
-      // The toast reports the error and the draft stays in place.
-    }
-  });
 
   return (
     <Stack>
-      {!settingsQuery.isPending && (
-        <Group gap="xs">
-          <Title order={1}>Production settings</Title>
-          <InfoTip
-            subject="production settings"
-            description="The limit controls how many episodes can be produced at once. Waiting episodes start when space becomes available."
-          />
-        </Group>
-      )}
+      {!settingsQuery.isPending && <Title order={1}>{UI.settingsHeading.name}</Title>}
       {settingsQuery.isPending ? (
         <Skeleton h={120} data-testid={TID.settingsLoading} />
       ) : settingsQuery.isError ? (
@@ -87,32 +24,7 @@ export function ProductionSettingsPage() {
           </Stack>
         </Alert>
       ) : (
-        <Paper withBorder p="md">
-          <Box component="form" onSubmit={save}>
-            <Stack align="flex-start">
-              <NumberInput
-                label="Episodes in production (1–10)"
-                min={1}
-                max={10}
-                clampBehavior="none"
-                classNames={{ input: classes.touchInput }}
-                {...form.getInputProps('episodesInProduction')}
-                onChange={(value) => {
-                  edited.current = true;
-                  form.setFieldValue('episodesInProduction', value);
-                }}
-              />
-              <Button
-                variant="filled"
-                type="submit"
-                disabled={update.isPending}
-                mih={{ base: 44, sm: 'auto' }}
-              >
-                {update.isPending ? 'Saving…' : 'Save'}
-              </Button>
-            </Stack>
-          </Box>
-        </Paper>
+        <ProductionSection stored={settingsQuery.data} />
       )}
     </Stack>
   );

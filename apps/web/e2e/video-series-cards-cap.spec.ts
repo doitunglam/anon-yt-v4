@@ -22,6 +22,12 @@ import type { RunGate } from './support/video.js';
 let originalCap: number;
 let startedEpisodes: string[] = [];
 
+const UNCHANGED_ROUNDS = {
+  seriesPlanReviewRounds: 3,
+  playbookMoveReviewRounds: 3,
+  episodeReviewRounds: 3,
+};
+
 test.beforeEach(async ({ request }) => {
   originalCap = (await readSettings(request)).episodesInProduction;
   startedEpisodes = [];
@@ -66,7 +72,7 @@ test('[REQ-video-ui-002.S1] [REQ-video-ui-002.S2] [REQ-video-ui-009.S1] [REQ-vid
   });
   const [ep1, ep2, ep3] = seeded.episodes;
   startedEpisodes.push(ep1!.id, ep2!.id, ep3!.id);
-  expect(await readSettings(request)).toEqual({ episodesInProduction: 1 });
+  expect(await readSettings(request)).toEqual({ episodesInProduction: 1, ...UNCHANGED_ROUNDS });
 
   await openSeries(tabA, seeded.channel.id, seeded.seriesId, seeded.seriesTitle);
 
@@ -231,7 +237,7 @@ test('[REQ-video-ui-002.S1] [REQ-video-ui-002.S2] [REQ-video-ui-009.S1] [REQ-vid
     releaseSave!();
     await expect(toastMessage(tabB, 'Episodes in production set to 2')).toBeVisible();
     await tabB.unroute('**/production/settings');
-    expect(await readSettings(request)).toEqual({ episodesInProduction: 2 });
+    expect(await readSettings(request)).toEqual({ episodesInProduction: 2, ...UNCHANGED_ROUNDS });
 
     await tabB.reload();
     await expect(

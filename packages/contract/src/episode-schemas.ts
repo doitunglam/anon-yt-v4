@@ -224,8 +224,19 @@ export const EpisodeCompositionPropsSchema = z.object({
   ),
 });
 
+/** The ranges and starting values of the production settings (`REQ-video-ui-009`). */
+export const EPISODES_IN_PRODUCTION_LIMITS = { min: 1, max: 10, default: 1 } as const;
+/** How many times agents check (and rewrite) their work in one run. */
+export const REVIEW_ROUNDS_LIMITS = { min: 1, max: 5, default: 3 } as const;
+
+const intWithin = (limits: { min: number; max: number }) =>
+  z.number().int().min(limits.min).max(limits.max);
+
 export const ProductionSettingsSchema = z.object({
-  episodesInProduction: z.number().int().min(1).max(10),
+  episodesInProduction: intWithin(EPISODES_IN_PRODUCTION_LIMITS),
+  seriesPlanReviewRounds: intWithin(REVIEW_ROUNDS_LIMITS),
+  playbookMoveReviewRounds: intWithin(REVIEW_ROUNDS_LIMITS),
+  episodeReviewRounds: intWithin(REVIEW_ROUNDS_LIMITS),
 });
 
 // --- Procedure inputs / outputs -------------------------------------------
@@ -292,7 +303,11 @@ export const EpisodeCompositionInputSchema = z.object({
   episodeId: z.string().min(1),
 });
 
-export const UpdateProductionSettingsInputSchema = ProductionSettingsSchema;
+/** Only the changed values are sent; at least one is required. */
+export const UpdateProductionSettingsInputSchema = ProductionSettingsSchema.partial().refine(
+  (input) => Object.values(input).some((value) => value !== undefined),
+  { message: 'Send at least one setting' },
+);
 
 export type EpisodeStepId = z.infer<typeof EpisodeStepIdSchema>;
 export type EpisodeStepState = z.infer<typeof EpisodeStepStateSchema>;

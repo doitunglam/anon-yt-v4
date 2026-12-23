@@ -1,3 +1,4 @@
+import type { UpdateProductionSettingsInput } from '@aio/contract';
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../../../.storybook/preview';
 import type { ApiClient } from '../../../../shared/api';
@@ -9,28 +10,34 @@ import { ProductionSettingsPage } from './ProductionSettingsPage';
  * settings-page state (loading, load error, loaded, save pending, saved, and refused save).
  */
 
+const ROUNDS = {
+  seriesPlanReviewRounds: 3,
+  playbookMoveReviewRounds: 3,
+  episodeReviewRounds: 3,
+};
+
 function settingsClient(options: {
   cap?: number;
   holdLoad?: boolean;
   loadError?: Error;
   holdUpdate?: boolean;
   failure?: Error;
-  onWrite?: (input: { episodesInProduction: number }) => void;
+  onWrite?: (input: UpdateProductionSettingsInput) => void;
 }): ApiClient {
-  let cap = options.cap ?? 1;
+  let settings = { episodesInProduction: options.cap ?? 1, ...ROUNDS };
   return {
     production: {
       getSettings: async () => {
-        if (options.holdLoad) return new Promise<{ episodesInProduction: number }>(() => {});
+        if (options.holdLoad) return new Promise<never>(() => {});
         if (options.loadError) throw options.loadError;
-        return { episodesInProduction: cap };
+        return { ...settings };
       },
-      updateSettings: async (input: { episodesInProduction: number }) => {
+      updateSettings: async (input: UpdateProductionSettingsInput) => {
         options.onWrite?.(input);
-        if (options.holdUpdate) return new Promise<{ episodesInProduction: number }>(() => {});
+        if (options.holdUpdate) return new Promise<never>(() => {});
         if (options.failure) throw options.failure;
-        cap = input.episodesInProduction;
-        return { episodesInProduction: cap };
+        settings = { ...settings, ...input } as typeof settings;
+        return { ...settings };
       },
     },
   } as unknown as ApiClient;
@@ -89,7 +96,7 @@ export const DefaultLoaded = meta.story({
       ).toBeEnabled();
       await expect(
         canvas.getByRole(UI.saveSettingsButton.role, { name: UI.saveSettingsButton.name }),
-      ).toBeEnabled();
+      ).toBeDisabled();
     });
 
     await step('an edit keeps the owner value without saving it', async () => {
@@ -139,7 +146,7 @@ export const SavePendingDisabled = meta.story({
   },
 });
 
-const writes: Array<{ episodesInProduction: number }> = [];
+const writes: UpdateProductionSettingsInput[] = [];
 
 /** [REQ-video-ui-009.S1] Raising the cap to 3 saves once and shows the success toast. */
 export const SaveSuccessToast = meta.story({
@@ -171,7 +178,7 @@ export const SaveSuccessToast = meta.story({
       await expect(input).toHaveValue('3');
       await expect(
         canvas.getByRole(UI.saveSettingsButton.role, { name: UI.saveSettingsButton.name }),
-      ).toBeEnabled();
+      ).toBeDisabled();
       const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
       const successToast = within(status)
         .queryAllByTestId(TID.toastItem)
@@ -239,5 +246,30 @@ export const UpdateCapVisual = meta.story({
     );
     await expect(await canvas.findByText('Episodes in production set to 3')).toBeInTheDocument();
     await expect(input).toHaveValue('3');
+  },
+});
+
+/** [REQ-video-ui-009.S4] Only the changed review rounds are sent, and the toast names them. */
+export const SaveReviewRounds = meta.story({
+  name: '[REQ-video-ui-009.S4] Save review rounds',
+  tags: ['no-visual'],
+  parameters: {
+    apiClient: () => {
+      writes.length = 0;
+      return settingsClient({ onWrite: (input) => writes.push(input) });
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = await canvas.findByRole(UI.episodeReviewRoundsInput.role, {
+      name: UI.episodeReviewRoundsInput.name,
+    });
+    await userEvent.clear(input);
+    await userEvent.type(input, '5');
+    await userEvent.click(
+      canvas.getByRole(UI.saveSettingsButton.role, { name: UI.saveSettingsButton.name }),
+    );
+    await expect(await canvas.findByText('Episode review rounds set to 5')).toBeInTheDocument();
+    await expect(writes).toEqual([{ episodeReviewRounds: 5 }]);
   },
 });

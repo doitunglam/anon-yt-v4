@@ -150,17 +150,26 @@ export const SettingsWithoutChannel = meta.story({
       return {
         ...server.client,
         production: {
-          getSettings: async () => ({ episodesInProduction: 2 }),
-          updateSettings: async (input: { episodesInProduction: number }) => input,
+          getSettings: async () => ({
+            episodesInProduction: 2,
+            seriesPlanReviewRounds: 3,
+            playbookMoveReviewRounds: 3,
+            episodeReviewRounds: 3,
+          }),
+          updateSettings: async (input: object) => ({
+            episodesInProduction: 2,
+            seriesPlanReviewRounds: 3,
+            playbookMoveReviewRounds: 3,
+            episodeReviewRounds: 3,
+            ...input,
+          }),
         },
       };
     },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      await canvas.findByRole('heading', { name: 'Production settings', level: 1 }),
-    ).toBeVisible();
+    await expect(await canvas.findByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
     await openMobileNavigation(canvas);
     const settingsLink = canvas.getByRole('link', { name: 'Settings' });
     await expect(settingsLink).toHaveAttribute('aria-current', 'page');

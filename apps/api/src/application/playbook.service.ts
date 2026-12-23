@@ -1,6 +1,5 @@
 import type { AgentEvent } from '@aio/agent-events';
 import {
-  PLAYBOOK_DEFAULTS,
   type ApproveMoveVersionInput,
   type ApproveMoveVersionOutput,
   type BuildMoveVersionInput,
@@ -54,6 +53,7 @@ import type {
   IdGenerator,
   PlaybookJobQueue,
   PlaybookMoveStartInput,
+  ProductionSettingsRepository,
   PlaybookRepository,
   RunRepository,
 } from '../domain/ports.js';
@@ -61,6 +61,7 @@ import { isTerminalEvent, isTerminalStatus } from '../domain/run.js';
 
 export interface PlaybookServiceDeps {
   playbookRepository: PlaybookRepository;
+  productionSettingsRepository: Pick<ProductionSettingsRepository, 'getSettings'>;
   runRepository: RunRepository;
   playbookJobQueue: PlaybookJobQueue;
   eventBus: EventBus;
@@ -182,13 +183,14 @@ function buildStartInput(
   version: PlaybookMoveVersion,
   mode: 'create' | 'revise',
   ownerNotes: string | null,
+  maxRounds: number,
 ): PlaybookMoveStartInput {
   return {
     versionId: version.id,
     mode,
     ownerNotes: ownerNotes ?? undefined,
     checklist: [...MOVE_DEFAULT_CHECKLIST],
-    maxRounds: PLAYBOOK_DEFAULTS.maxRounds,
+    maxRounds,
     initialSpec: {
       intent: version.intent,
       evidenceTypes: [...version.evidenceTypes],
@@ -205,6 +207,12 @@ function buildStartInput(
 
 export class PlaybookService {
   constructor(private readonly deps: PlaybookServiceDeps) {}
+
+  /** The owner's review rounds for a run that is about to start. */
+  private async reviewRounds(): Promise<number> {
+    const settings = await this.deps.productionSettingsRepository.getSettings();
+    return settings.playbookMoveReviewRounds;
+  }
 
   async listMoves(): Promise<ListMovesOutput> {
     const moves = await this.deps.playbookRepository.listMovesWithVersions();
@@ -250,7 +258,7 @@ export class PlaybookService {
     if (input.startBuild) {
       const runId = this.deps.idGenerator.nextRunId();
       const traceId = this.deps.idGenerator.nextTraceId();
-      const startInput = buildStartInput(version, 'create', null);
+      const startInput = buildStartInput(version, 'create', null, await this.reviewRounds());
 
       const result = await this.deps.playbookRepository.createMoveWithVersion(
         move,
@@ -391,7 +399,7 @@ export class PlaybookService {
 
     const runId = this.deps.idGenerator.nextRunId();
     const traceId = this.deps.idGenerator.nextTraceId();
-    const startInput = buildStartInput(version, 'create', version.notes);
+    const startInput = buildStartInput(version, 'create', version.notes, await this.reviewRounds());
 
     const result = await this.deps.playbookRepository.createMoveWithVersion(
       move,
@@ -466,7 +474,12 @@ export class PlaybookService {
     const runId = this.deps.idGenerator.nextRunId();
     const traceId = this.deps.idGenerator.nextTraceId();
     const now = this.deps.clock.now();
-    const startInput = buildStartInput(version, 'create', input.notes ?? null);
+    const startInput = buildStartInput(
+      version,
+      'create',
+      input.notes ?? null,
+      await this.reviewRounds(),
+    );
 
     const result = await this.deps.playbookRepository.beginBuildVersion(
       version.id,
@@ -643,7 +656,12 @@ export class PlaybookService {
 
     const runId = this.deps.idGenerator.nextRunId();
     const traceId = this.deps.idGenerator.nextTraceId();
-    const startInput = buildStartInput(newVersion, 'revise', trimmedNotes);
+    const startInput = buildStartInput(
+      newVersion,
+      'revise',
+      trimmedNotes,
+      await this.reviewRounds(),
+    );
 
     const result = await this.deps.playbookRepository.beginReviseMove(
       found.move.id,
@@ -718,7 +736,12 @@ export class PlaybookService {
     // The retry's start input is inherited from the failed attempt's committed seq-1 queued
     // event inside the run-creating transaction (REQ-playbook-019 M2); this copy is only the
     // fallback the repository uses when that event is gone.
-    const fallbackStartInput = buildStartInput(version, 'create', version.notes);
+    const fallbackStartInput = buildStartInput(
+      version,
+      'create',
+      version.notes,
+      await this.reviewRounds(),
+    );
 
     const result = await this.deps.playbookRepository.beginRetryMoveBuild(
       version.id,

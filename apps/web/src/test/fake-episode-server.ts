@@ -1,3 +1,4 @@
+import type { ProductionSettings, UpdateProductionSettingsInput } from '@aio/contract';
 import type { AgentEvent } from '@aio/contract';
 import type { ComponentType } from 'react';
 import { vi } from 'vitest';
@@ -14,7 +15,13 @@ export interface FakeEpisodeOutput {
   status: 'drafting' | 'proposed' | 'approved' | 'outdated' | 'skipped' | 'failed';
   approvedBy: 'agent' | 'owner' | null;
   content: unknown;
-  reviewRun: { passed: boolean; rounds: Array<{ round: number; items: Array<{ criterion: string; passed: boolean; note?: string }> }> } | null;
+  reviewRun: {
+    passed: boolean;
+    rounds: Array<{
+      round: number;
+      items: Array<{ criterion: string; passed: boolean; note?: string }>;
+    }>;
+  } | null;
   checklist: string[];
   note: string | null;
 }
@@ -77,12 +84,15 @@ export interface FakeEpisodeServer {
     options?: { signal?: AbortSignal },
   ): Promise<AsyncIterable<AgentEvent>>;
   composition(input: { episodeId: string }): Promise<Record<string, unknown> | null>;
-  getSettings(): Promise<{ episodesInProduction: number }>;
-  updateSettings(input: { episodesInProduction: number }): Promise<{ episodesInProduction: number }>;
+  getSettings(): Promise<ProductionSettings>;
+  updateSettings(input: UpdateProductionSettingsInput): Promise<ProductionSettings>;
   setEpisode(patch: Partial<FakeEpisodeDetail>, episodeId?: string): void;
   putEpisode(detail: FakeEpisodeDetail): void;
   setGetError(err: Error | null): void;
-  setActionError(action: 'approveOutput' | 'retry' | 'cancel' | 'rework' | 'produce', err: Error | null): void;
+  setActionError(
+    action: 'approveOutput' | 'retry' | 'cancel' | 'rework' | 'produce',
+    err: Error | null,
+  ): void;
   queueNextEventsError(err: Error): void;
   subscriptions(): Array<{ input: { episodeId: string; afterSeq?: number }; closed: boolean }>;
   pushEvent(event: AgentEvent): void;
@@ -99,9 +109,16 @@ export function createFakeEpisodeServer(
   } = {},
 ): FakeEpisodeServer {
   const episodes = new Map<string, FakeEpisodeDetail>([[initial.id, structuredClone(initial)]]);
-  let episodesInProduction = options.episodesInProduction ?? 1;
+  let settings: ProductionSettings = {
+    episodesInProduction: options.episodesInProduction ?? 1,
+    seriesPlanReviewRounds: 3,
+    playbookMoveReviewRounds: 3,
+    episodeReviewRounds: 3,
+  };
   let getError: Error | null = null;
-  const actionErrors: Partial<Record<'approveOutput' | 'retry' | 'cancel' | 'rework' | 'produce', Error | null>> = {
+  const actionErrors: Partial<
+    Record<'approveOutput' | 'retry' | 'cancel' | 'rework' | 'produce', Error | null>
+  > = {
     approveOutput: options.approveError ?? null,
   };
   const nextEventsErrors: Error[] = [];
@@ -178,7 +195,12 @@ export function createFakeEpisodeServer(
       if (nextEventsErrors.length > 0) {
         throw nextEventsErrors.shift()!;
       }
-      const sub = { input, queue: [] as AgentEvent[], wake: null as (() => void) | null, closed: false };
+      const sub = {
+        input,
+        queue: [] as AgentEvent[],
+        wake: null as (() => void) | null,
+        closed: false,
+      };
       subs.push(sub);
       opts?.signal?.addEventListener('abort', () => {
         sub.closed = true;
@@ -206,11 +228,11 @@ export function createFakeEpisodeServer(
       return options.compositionProps ? structuredClone(options.compositionProps) : null;
     },
     async getSettings() {
-      return { episodesInProduction };
+      return { ...settings };
     },
     async updateSettings(input) {
-      episodesInProduction = input.episodesInProduction;
-      return { episodesInProduction };
+      settings = { ...settings, ...input };
+      return { ...settings };
     },
     setEpisode(patch, episodeId = initial.id) {
       const ep = mustGet(episodeId);
@@ -276,9 +298,7 @@ export function createFakeEpisodeApiClient(
   };
   const productionSpies = {
     getSettings: vi.fn(() => server.getSettings()),
-    updateSettings: vi.fn((input: { episodesInProduction: number }) =>
-      server.updateSettings(input),
-    ),
+    updateSettings: vi.fn((input: UpdateProductionSettingsInput) => server.updateSettings(input)),
   };
 
   // The client functions pass only the input to their spies, as the real oRPC client's callers
@@ -301,7 +321,7 @@ export function createFakeEpisodeApiClient(
     },
     production: {
       getSettings: () => productionSpies.getSettings(),
-      updateSettings: (input: { episodesInProduction: number }) =>
+      updateSettings: (input: UpdateProductionSettingsInput) =>
         productionSpies.updateSettings(input),
     },
   };

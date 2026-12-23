@@ -11,6 +11,7 @@ import { ChannelsService } from '../application/channels.service.js';
 import { SeriesService } from '../application/series.service.js';
 import type { Channel } from '../domain/channel.js';
 import { validateOutputPlan } from '../domain/output-kinds.js';
+import { DEFAULT_PRODUCTION_SETTINGS } from '../domain/production-settings.js';
 import { buildStartInput } from '../domain/series-start-input.js';
 import type {
   ChannelRepository,
@@ -344,6 +345,7 @@ export function createSeriesHarness() {
       }));
 
       const startInput = buildStartInput({
+        maxRounds: DEFAULT_PRODUCTION_SETTINGS.seriesPlanReviewRounds,
         seriesId,
         channelId: channel.id,
         series: {

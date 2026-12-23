@@ -23,6 +23,7 @@ import type {
 } from '../domain/ports.js';
 import type { Run } from '../domain/run.js';
 import { PlaybookService } from './playbook.service.js';
+import { InMemoryProductionSettingsRepository } from '../testing/in-memory-episodes.js';
 
 // Internal type for run events with payload (used only in test harness)
 type TestAgentEvent = AgentEvent & {
@@ -484,6 +485,7 @@ function createHarness() {
   };
 
   const service = new PlaybookService({
+    productionSettingsRepository: new InMemoryProductionSettingsRepository(),
     playbookRepository,
     runRepository,
     playbookJobQueue,
