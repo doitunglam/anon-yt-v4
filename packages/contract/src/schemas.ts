@@ -29,6 +29,8 @@ export const JobSchema = z.object({
   episodeTitle: z.string().nullable().optional(),
   moveName: z.string().nullable().optional(),
   status: JobStatusSchema,
+  /** `jobs.list` only: a newer run exists for the same episode, series plan or playbook move. */
+  replaced: z.boolean().optional(),
   prompt: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),

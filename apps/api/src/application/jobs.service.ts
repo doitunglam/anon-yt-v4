@@ -15,6 +15,7 @@ import type { Clock, EventBus, IdGenerator, JobQueue, RunRepository } from '../d
 import {
   EpisodeRunManagedOnEpisodePageError,
   PlaybookRunManagedOnPlaybookPageError,
+  replacedRunIds,
   RunNotFoundError,
   SeriesRunManagedOnSeriesPageError,
   type Run,
@@ -136,7 +137,11 @@ export class JobsService {
 
   async listJobs(): Promise<ListJobsOutput> {
     const runs = await this.runRepository.listAll();
-    return runs.map(toJobDto);
+    const replaced = replacedRunIds(runs);
+    return runs.map((run) => ({
+      ...toJobDto(run),
+      ...(replaced.has(run.id) ? { replaced: true } : {}),
+    }));
   }
 
   async *streamJobEvents(

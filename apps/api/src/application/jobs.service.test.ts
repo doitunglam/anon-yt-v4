@@ -169,6 +169,56 @@ describe('JobsService', () => {
     expect(list[0]?.runId).toBe('run-1');
   });
 
+  it.each<[string, Partial<Run>]>([
+    ['episode', { kind: 'episode', episodeId: 'ep_1' }],
+    ['series plan', { kind: 'series_plan', seriesId: 'ser_1' }],
+    ['playbook move', { kind: 'playbook-move', moveId: 'mv_1' }],
+  ])('marks every run but the newest of one %s as replaced', async (_, subject) => {
+    const { service, runs } = createMocks();
+    const add = (id: string, minute: number, status: Run['status'], extra: Partial<Run>) => {
+      const at = new Date(Date.UTC(2026, 10, 29, 9, minute));
+      runs.set(id, { id, status, prompt: 'p', createdAt: at, updatedAt: at, ...extra });
+    };
+    // Stored out of order: age is read from the run, not from its place in the list.
+    add('newest', 3, 'cancelled', subject);
+    add('oldest', 1, 'failed', subject);
+    add('middle', 2, 'failed', subject);
+    const otherSubject = Object.fromEntries(
+      Object.entries(subject).map(([key, value]) => [key, key === 'kind' ? value : 'other']),
+    );
+    add('other', 0, 'failed', otherSubject);
+
+    const replaced = (await service.listJobs()).filter((job) => job.replaced);
+
+    expect(replaced.map((job) => job.runId).sort()).toEqual(['middle', 'oldest']);
+  });
+
+  it('never marks a run without an episode, series or move as replaced', async () => {
+    const { service, runs, fixedDate } = createMocks();
+    const later = new Date(fixedDate.getTime() + 60_000);
+    for (const [kind, extra] of [
+      ['job', {}],
+      ['episode', { episodeId: null }],
+      ['series_plan', { seriesId: null }],
+      ['playbook-move', { moveId: null }],
+    ] as const) {
+      for (const [age, at] of [fixedDate, later].entries()) {
+        const id = `${kind}-${age}`;
+        runs.set(id, {
+          id,
+          kind,
+          ...extra,
+          status: 'failed',
+          prompt: 'p',
+          createdAt: at,
+          updatedAt: at,
+        });
+      }
+    }
+
+    expect((await service.listJobs()).filter((job) => job.replaced)).toEqual([]);
+  });
+
   it('approves a job by publishing control message and enqueueing resume', async () => {
     const { service, publishedControls, jobQueue } = createMocks();
     await service.createJob({ prompt: 'Need approval' });

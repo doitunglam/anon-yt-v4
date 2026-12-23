@@ -61,6 +61,15 @@ describe('JobsListPage', () => {
     expect(screen.queryByRole('button', { name: /refresh|start job/i })).not.toBeInTheDocument();
   });
 
+  it('shows a failed run that was replaced under Finished, still as Failed', async () => {
+    // The newer run is not in this list: the server says the run was replaced.
+    renderPage([job('old', 'failed', { replaced: true })]);
+
+    const finished = await screen.findByRole('region', { name: 'Finished' });
+    expect(within(finished).getByRole('article')).toHaveTextContent('Failed');
+    expect(within(region('Needs you')).getByText('Nothing needs you')).toBeVisible();
+  });
+
   it('says what each run is for, with channel, series, status and age, and no run id', async () => {
     renderPage([
       job('0f8fad5b-d9cb-469f-a165-70867728950e', 'running', {
