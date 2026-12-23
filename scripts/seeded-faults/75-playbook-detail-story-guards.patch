@@ -28,7 +28,7 @@ diff --git a/apps/web/src/features/playbook-detail/hooks/usePlaybookMoveWrites.t
            pending: 'Creating move use…',
 -          success: 'Move use created',
 +          success: 'Saved',
-           errorPrefix: 'Failed to create move use',
+           errorPrefix: 'Could not create move use',
          },
          { refreshUses: true },
 diff --git a/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx b/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx

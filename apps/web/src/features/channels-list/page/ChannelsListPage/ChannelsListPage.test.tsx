@@ -542,7 +542,7 @@ describe('REQ-channel-021 New channel form after a failed create', () => {
     await waitFor(() => expect(screen.getByText('Macro Watch')).toBeInTheDocument());
     expect(screen.getByText('Macro Wtach')).toBeInTheDocument();
     expect(
-      screen.queryByText(/Create failed: Request .* already created a different channel/),
+      screen.queryByText(/Could not create channel: Request .* already created a different channel/),
     ).not.toBeInTheDocument();
   });
 

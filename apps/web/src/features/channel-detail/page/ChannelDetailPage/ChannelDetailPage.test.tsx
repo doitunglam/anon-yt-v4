@@ -295,7 +295,7 @@ describe('ChannelDetailPage', () => {
 
     await waitFor(() => {
       const toast = toastRegion();
-      expect(toast).toHaveTextContent(/Save failed/i);
+      expect(toast).toHaveTextContent(/Could not save channel/i);
       expect(toast).toHaveTextContent(/3 sentences/i);
     });
   });

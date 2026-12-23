@@ -157,7 +157,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - M1. `channels.updateOutputPlan` takes a required `basePlan` (`{ types, salvage }`, the output plan as the client last read it). When the stored _output plan_ is not equal to it (design → Definitions → _Plan equality_, where `settings` are compared deeply and key order carries no meaning), the call writes nothing and fails with `OutputPlanChangedError`, mapped to oRPC `CONFLICT` with `"Output plan changed elsewhere"`.
 - M2. When `basePlan` equals the stored plan when the save commits, the save is applied (types, order, salvage, and the `givenTo` pruning of `REQ-channel-020`).
 - M3. The detail page sends each plan save with the last confirmed `basePlan`; passive changes are batched as specified by `REQ-channel-038`.
-- M4. When a plan save answers `CONFLICT`, the page shows the error toast `<prefix>: Output plan changed elsewhere` (for example `Save failed: Output plan changed elsewhere`), re-reads the channel and then shows the stored plan, including the other write's change.
+- M4. When a plan save answers `CONFLICT`, the page shows the error toast `<prefix>: Output plan changed elsewhere` (for example `Could not save changes: Output plan changed elsewhere`), re-reads the channel and then shows the stored plan, including the other write's change.
 - M5. A plan save without `basePlan` is rejected as a validation error and writes nothing: through the API it answers oRPC `BAD_REQUEST` (input validation), and `ChannelsService.updateOutputPlan` called without one throws `InvalidChannelInputError` `"basePlan is required"`.
 - M6. A save that passes the compare-and-set replaces the plan exactly: the stored `types` are exactly the request's types in the request's order (a type the request leaves out is removed), and `salvage` is the request's (or stays as stored when omitted).
 - M7. The `approver` (and every other attribute) of a stored output type comes from the request only for a type the request changes relative to `basePlan`; a type the request sends as it is in `basePlan` keeps its stored entry.
@@ -198,7 +198,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - **Given** the owner has `ch_1` open with `script` gate `Pause for me` and salvage `AI repairs it`; then another tab sets `script` to `Keep going` (`auto`) on the server
 - **When** the owner, without a refetch, selects `I fix it` (`salvage: "manual"`)
 - **Then** `channels.updateOutputPlan` was called with a `basePlan` whose `script` approvers include `owner`
-- **And** the passive-submit error toast reads `Changes not saved: Output plan changed elsewhere`, with no pending or success toast
+- **And** the passive-submit error toast reads `Could not save changes: Output plan changed elsewhere`, with no pending or success toast
 - **And** the page then shows `script` gate as `Keep going` and salvage as `AI repairs it`, which is the server's state
 - **And** the server still has every `script` output approved by `agent` and salvage `"ai"`
 
@@ -242,7 +242,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - M1. `channels.setFieldDefinitions` takes a required `baseDefinitions` (the stored definitions of `level`, including soft-removed ones, as the client last read them). When the stored definitions of that level are not equal to it (design → Definitions → _Level equality_), the call writes nothing and fails with `FieldDefinitionsChangedError`, mapped to oRPC `CONFLICT` with `"Field definitions changed elsewhere"`.
 - M2. When `baseDefinitions` equals the stored level when the save commits, the save is applied as before (`REQ-channel-009`, `REQ-channel-010`); a save of another level is not affected by changes to this one.
 - M3. The detail page sends, with every definitions save (`Save changes` in `Edit channel` for channel fields, `Save fields` in `Series and episode fields` for series/episode fields), `baseDefinitions` = the definitions of that level it shows.
-- M4. When a definitions save answers `CONFLICT`, the page shows the error toast `Save failed: Field definitions changed elsewhere`, re-reads the channel and then shows the stored definitions, including the other write's change; the unsaved row drafts stay intact so the owner can review and retry.
+- M4. When a definitions save answers `CONFLICT`, the page shows the error toast `Could not save fields: Field definitions changed elsewhere`, re-reads the channel and then shows the stored definitions, including the other write's change; the unsaved row drafts stay intact so the owner can review and retry.
 - M5. A definitions save without `baseDefinitions` is rejected as a validation error and writes nothing: through the API it answers oRPC `BAD_REQUEST` (input validation), and `ChannelsService.setFieldDefinitions` called without one throws `InvalidFieldDefinitionError` `"baseDefinitions is required"`.
 - M6. _Level equality_ compares `givenTo` as a set: a `baseDefinitions` whose `givenTo` lists the same output ids in another order equals the stored level.
 
@@ -294,7 +294,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - **Given** the owner has `ch_1` open with channel field `"Tagline"`; then another tab relabels it to `"Motto"` on the server
 - **When** the owner, without a refetch, opens `Edit channel`, adds a `"Sign-off"` row in the Channel fields attribute table, and clicks `Save changes`
 - **Then** `channels.setFieldDefinitions` was called with `baseDefinitions` holding `"Tagline"`
-- **And** the toast reads `Save failed: Field definitions changed elsewhere`
+- **And** the toast reads `Could not save fields: Field definitions changed elsewhere`
 - **And** the page then shows the field `"Motto"`, not `"Tagline"`, while the unsaved `"Sign-off"` draft row stays visible
 - **And** the server has `"Motto"` and no `"sign-off"` definition
 
@@ -313,7 +313,7 @@ Layers: web-e2e
 - **Layers**: ut
 - **Given** the owner has `ch_1` open with channel field `"Tagline"`; then another tab adds channel field `"Sign-off"` on the server
 - **When** the owner, without a refetch, opens `Edit channel`, marks `"Tagline"` removed in its row menu, and clicks `Save changes`
-- **Then** `channels.setFieldDefinitions` was called with `baseDefinitions` holding only `"Tagline"`, and the toast reads `Save failed: Field definitions changed elsewhere`
+- **Then** `channels.setFieldDefinitions` was called with `baseDefinitions` holding only `"Tagline"`, and the toast reads `Could not save fields: Field definitions changed elsewhere`
 - **And** the server still has `"Tagline"` and `"Sign-off"` active, and the page shows both
 
 #### Scenario REQ-channel-023.S6: A definitions save without baseDefinitions is rejected

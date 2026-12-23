@@ -167,14 +167,16 @@ test('[REQ-ai-support-001.S4] [REQ-ai-support-008.S1] [REQ-ai-support-008.S2] [U
   await expect(appliedCard.getByTestId(TID.proposalDiffRow)).toBeVisible();
 
   // Make the second proposal stale via an external channel edit, then apply it on a phone
-  // viewport to raise "Apply failed" in the panel's reserved ToastSlot (must never overlap
-  // ProposalCard or controls on phone).
+  // viewport to raise the stale Apply error toast in the panel's reserved ToastSlot (must never
+  // overlap ProposalCard or controls on phone).
   await setViewportAndScheme(page, { width: 375, height: 667, scheme: 'light' });
   await channelsApi.update(channel.id, { description: 'Owner concurrent edit' });
   const staleCard = proposalCardFor(page, staleRequest);
   await expect(staleCard).toBeVisible();
   await applyButton(staleCard).click();
-  await expect(page.getByRole('status').getByText('Apply failed', { exact: true })).toBeVisible();
+  const staleToast = page.getByTestId(TID.toastItem).last();
+  await expect(staleToast).toHaveAttribute('data-status', 'error');
+  await expect(staleToast).toContainText('Could not apply proposal: Changed since proposed');
   await expect(staleCard.getByText('Stale', { exact: true })).toBeVisible();
   await expect(staleCard.getByText('Changed since proposed', { exact: true })).toBeVisible();
   await expectToastsClearOfDialog(page, 'assistant-panel-apply-failed 375x667 light');

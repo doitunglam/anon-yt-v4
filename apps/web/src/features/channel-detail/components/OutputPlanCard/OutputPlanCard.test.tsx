@@ -281,7 +281,7 @@ describe('OutputPlanCard (Production plan)', () => {
 
     hold.reject('Review store down');
     await waitFor(() =>
-      expect(within(latestToast()).getByText(/Changes not saved/)).toBeInTheDocument(),
+      expect(within(latestToast()).getByText(/Could not save changes/)).toBeInTheDocument(),
     );
     await waitFor(() => expect(stepPauseToggle('script', 'Script')).toBeEnabled());
     expect(stepPauseToggle('script', 'Script')).toBeChecked();
@@ -299,7 +299,7 @@ describe('OutputPlanCard (Production plan)', () => {
     server.failNext('updateOutputPlan', 'Review store down');
     await user.click(stepPauseToggle('script', 'Script'));
     await waitFor(() =>
-      expect(within(latestToast()).getByText(/Changes not saved/)).toBeInTheDocument(),
+      expect(within(latestToast()).getByText(/Could not save changes/)).toBeInTheDocument(),
     );
     expect(stepPauseToggle('script', 'Script')).toBeChecked();
     expect(server.current('ch_1')?.reviewMap.steps.find((s) => s.step === 'script')?.mode).toBe(
@@ -690,7 +690,7 @@ describe('OutputPlanCard (Production plan)', () => {
     );
     await waitFor(() =>
       expect(
-        within(latestToast()).getByText('Output created', { exact: true }),
+        within(latestToast()).getByText('Output restored', { exact: true }),
       ).toBeInTheDocument(),
     );
     expect(toastRegion()).not.toHaveTextContent('Added Shorts to Assembly');

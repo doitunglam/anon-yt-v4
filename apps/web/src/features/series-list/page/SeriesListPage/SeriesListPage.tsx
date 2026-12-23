@@ -70,7 +70,7 @@ export function SeriesListPage({ channelId, onSelectSeries }: SeriesListPageProp
       {
         pending: 'Creating series…',
         success: 'Series created',
-        errorPrefix: 'Series not created',
+        errorPrefix: 'Could not create series',
       },
       // The refusal is shown in place, beside the kept draft (REQ-series-013 N1), so the dialog does
       // not also stack a second copy of the same sentence in a toast.

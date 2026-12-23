@@ -39,8 +39,39 @@ const NO_BREADCRUMBS = {
 const CONTAINER_WITH_CLICK =
   'JSXOpeningElement[name.name=/^(div|span|section|article|li|ul|ol|main|header|footer|p|h[1-6])$/] > JSXAttribute[name.name="onClick"]';
 
+/** Failure-toast wording rule (docs/ui-guide.md §6, AGENTS.md): `Could not <verb> <object>`. */
+const TOAST_ERROR_PREFIX_PATTERN = String.raw`/^Could not [a-z]+ [a-z][a-z0-9 -]*$/`;
+const TOAST_ERROR_WORDING_MESSAGE =
+  'Failure toast prefixes must use `Could not <verb> <object>` (docs/ui-guide.md §6).';
+
+const toastErrorWordingRules = [
+  {
+    selector: `Property[key.name="errorPrefix"] > Literal[value!=${TOAST_ERROR_PREFIX_PATTERN}]`,
+    message: TOAST_ERROR_WORDING_MESSAGE,
+  },
+  {
+    selector: `Property[key.name="errorPrefix"] > TemplateLiteral[expressions.length=0][quasis.0.value.cooked!=${TOAST_ERROR_PREFIX_PATTERN}]`,
+    message: TOAST_ERROR_WORDING_MESSAGE,
+  },
+  ...['callee.name', 'callee.property.name'].flatMap((callee) => [
+    {
+      selector: `CallExpression[${callee}="reportError"][arguments.length<2]`,
+      message: TOAST_ERROR_WORDING_MESSAGE,
+    },
+    {
+      selector: `CallExpression[${callee}="reportError"][arguments.1.type="Literal"][arguments.1.value!=${TOAST_ERROR_PREFIX_PATTERN}]`,
+      message: TOAST_ERROR_WORDING_MESSAGE,
+    },
+    {
+      selector: `CallExpression[${callee}="reportError"][arguments.1.type="TemplateLiteral"][arguments.1.expressions.length=0][arguments.1.quasis.0.value.cooked!=${TOAST_ERROR_PREFIX_PATTERN}]`,
+      message: TOAST_ERROR_WORDING_MESSAGE,
+    },
+  ]),
+];
+
 const webUiBaseRules = [
   ...colorLiteralRules,
+  ...toastErrorWordingRules,
   {
     selector:
       ':matches(JSXOpeningElement[name.name="Drawer"], JSXOpeningElement[name.object.name="Drawer"]) > JSXAttribute[name.name="transitionProps"] Property[key.name="duration"][value.value=0]',

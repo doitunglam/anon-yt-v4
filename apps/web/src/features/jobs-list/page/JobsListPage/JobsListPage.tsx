@@ -92,7 +92,11 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
               try {
                 await runWithToast(
                   () => createJobMutation.mutateAsync({ prompt: values.prompt.trim() }),
-                  { pending: 'Starting job…', success: 'Job started', errorPrefix: 'Start failed' },
+                  {
+                    pending: 'Starting job…',
+                    success: 'Job started',
+                    errorPrefix: 'Could not start job',
+                  },
                 );
               } catch {
                 // The mutation retains its error for the form alert.

@@ -222,7 +222,7 @@ Stories live beside each component and run headlessly via `@storybook/addon-vite
 | -------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------ |
 | `PendingToast` | Single pending toast (`Resolving scene need…` / `Approving…`)       | Asserts `role="status"` and `.toast--pending`                                 | `REQ-playbook-013.S1`, `REQ-playbook-014.S1` |
 | `SuccessToast` | Pending transitioning to success (`Scene need resolved`)            | Triggers action, asserts pending → success and no pending toast remains       | `REQ-playbook-013.S1`, `REQ-playbook-014.S1` |
-| `ErrorToast`   | Persistent error toast (`Failed to approve move version: …`) + dismiss | Asserts `.toast--error` persists, clicks `Dismiss notification`, asserts gone | `REQ-playbook-013.S1`, `REQ-playbook-014.S4` |
+| `ErrorToast`   | Persistent error toast (`Could not approve move version: …`) + dismiss | Asserts `.toast--error` persists, clicks `Dismiss notification`, asserts gone | `REQ-playbook-013.S1`, `REQ-playbook-014.S4` |
 
 ---
 

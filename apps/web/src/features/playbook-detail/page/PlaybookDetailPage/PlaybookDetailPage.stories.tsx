@@ -890,7 +890,7 @@ export const ActionConflictErrorToast = meta.story({
       const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
       await expect(
         await within(status).findByText(
-          'Failed to approve move version: CONFLICT: version was rejected',
+          'Could not approve move version: CONFLICT: version was rejected',
         ),
       ).toBeInTheDocument();
       const errorToast = within(status)

@@ -83,9 +83,9 @@ test('[REQ-ai-support-006.S2] [REQ-ai-support-001.S4] [REQ-ai-support-008.S2] an
   // ---- 3. tabA applies its now-stale proposal. The server refuses rather than overwriting, and
   // the card shows the refusal instead of an optimistic `Applied`.
   await applyButton(cardA).click();
-  await expect(
-    tabA.getByRole('status').getByText('Apply failed', { exact: true }),
-  ).toBeVisible();
+  const staleToast = tabA.getByTestId(TID.toastItem).last();
+  await expect(staleToast).toHaveAttribute('data-status', 'error');
+  await expect(staleToast).toContainText('Could not apply proposal: Changed since proposed');
 
   await expect(cardA.getByText('Stale', { exact: true })).toBeVisible();
   await expect(cardA.getByText('Changed since proposed', { exact: true })).toBeVisible();
@@ -145,9 +145,9 @@ test('[REQ-ai-support-001.S4] [REQ-ai-support-008.S2] a second tab applying an a
   // tabB applies the same proposal: the server answers CONFLICT, and the panel must recover by
   // re-reading the thread instead of leaving an Apply button that can never succeed.
   await applyButton(cardB).click();
-  await expect(
-    tabB.getByRole('status').getByText('Apply failed', { exact: true }),
-  ).toBeVisible();
+  const conflictToast = tabB.getByTestId(TID.toastItem).last();
+  await expect(conflictToast).toHaveAttribute('data-status', 'error');
+  await expect(conflictToast).toContainText(/^Could not apply proposal: /);
 
   await expect(cardB).not.toContainText('Apply (');
   await expect(cardB.getByText('Applied', { exact: true })).toBeVisible();

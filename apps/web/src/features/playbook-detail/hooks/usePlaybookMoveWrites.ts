@@ -103,7 +103,7 @@ export function usePlaybookMoveWrites(moveId: string): PlaybookMoveWrites {
       run(() => client.playbook.buildVersion({ versionId }), {
         pending: 'Starting build…',
         success: 'Build started',
-        errorPrefix: 'Failed to start build',
+        errorPrefix: 'Could not start build',
       }),
     [client, run],
   );
@@ -113,7 +113,7 @@ export function usePlaybookMoveWrites(moveId: string): PlaybookMoveWrites {
       run(() => client.playbook.approveVersion({ versionId }), {
         pending: 'Submitting approval…',
         success: 'Approval submitted',
-        errorPrefix: 'Failed to approve move version',
+        errorPrefix: 'Could not approve move version',
       }),
     [client, run],
   );
@@ -123,7 +123,7 @@ export function usePlaybookMoveWrites(moveId: string): PlaybookMoveWrites {
       run(() => client.playbook.rejectVersion({ versionId }), {
         pending: 'Rejecting version…',
         success: 'Version rejected',
-        errorPrefix: 'Failed to reject move version',
+        errorPrefix: 'Could not reject move version',
       }),
     [client, run],
   );
@@ -133,7 +133,7 @@ export function usePlaybookMoveWrites(moveId: string): PlaybookMoveWrites {
       run(() => client.playbook.retryMoveBuild({ versionId }), {
         pending: 'Retrying failed task…',
         success: 'Retry started',
-        errorPrefix: 'Failed to retry build',
+        errorPrefix: 'Could not retry build',
       }),
     [client, run],
   );
@@ -143,7 +143,7 @@ export function usePlaybookMoveWrites(moveId: string): PlaybookMoveWrites {
       run(() => client.playbook.reviseMove({ moveId, notes }), {
         pending: 'Starting revision…',
         success: 'Revision started',
-        errorPrefix: 'Failed to revise move',
+        errorPrefix: 'Could not revise move',
       }),
     [client, moveId, run],
   );
@@ -155,7 +155,7 @@ export function usePlaybookMoveWrites(moveId: string): PlaybookMoveWrites {
         {
           pending: 'Creating move use…',
           success: 'Move use created',
-          errorPrefix: 'Failed to create move use',
+          errorPrefix: 'Could not create move use',
         },
         { refreshUses: true },
       ),

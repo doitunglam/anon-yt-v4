@@ -117,7 +117,7 @@ export function useOutputPlanReorder(
           {
             pending: 'Saving output plan…',
             success: 'Output plan saved',
-            errorPrefix: 'Save failed',
+            errorPrefix: 'Could not save output plan',
           },
         );
         if (!result?.ok) setTypes(channelRef.current.outputPlan.types);

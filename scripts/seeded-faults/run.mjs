@@ -1625,6 +1625,33 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '113-stale-apply-success-toast',
+    patch: '113-stale-apply-success-toast.patch',
+    description:
+      'AssistantPanel apply drops resultError so a stale proposal settles as a green auto-closing success toast',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/assistant-panel/components/AssistantPanel/AssistantPanel.scenarios.test.tsx',
+        expectMatches: ['data-status="error"'],
+      },
+    ],
+  },
+  {
+    id: '114-undo-output-says-created',
+    patch: '114-undo-output-says-created.patch',
+    description:
+      'restoreRemovedOutput toasts "Output created" instead of "Output restored" when undoing a removed output',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        expectMatches: ['Output restored'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */

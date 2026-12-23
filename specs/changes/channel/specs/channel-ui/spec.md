@@ -141,7 +141,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner is on `/channels/<id>` and submits an invalid 4-sentence description inside `Edit channel`
 - **When** the `channels.update` request rejects with a validation error
-- **Then** the toast transitions from `"Saving…"` to an error message containing `"Save failed"` and the server's reason
+- **Then** the toast transitions from `"Saving…"` to an error message containing `"Could not save channel"` and the server's reason
 
 #### Scenario REQ-channel-015.S5: The auto-close progress line tracks a self-closing success toast
 
@@ -239,7 +239,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M4. After a successful save every input shows the saved (server-normalized) value and is _clean_.
 - M5. Save sends only _dirty_ inputs: `channels.update` gets only the dirty metadata fields and is not called when none is dirty; `channels.setFieldDefinitions` is called only when channel-level definitions changed (with `baseDefinitions` CAS); `channels.setFieldValues` gets only the dirty value keys and is not called when none is dirty.
 - M6. When a save fails, every draft stays; pressing `Save changes` again sends the same drafts.
-- M7. When `channels.update` succeeds and `channels.setFieldValues` fails, the page shows the saved metadata as _clean_, keeps the value drafts _dirty_, and the toast reads `Save failed: <reason>`.
+- M7. When `channels.update` succeeds and `channels.setFieldValues` fails, the page shows the saved metadata as _clean_, keeps the value drafts _dirty_, and the toast reads `Could not save channel: <reason>`.
 - M8. Opening another channel re-initializes every input from that channel.
 - M9. When the channel no longer exists (`NOT_FOUND` on refetch), the page shows `Channel not found` and no editor.
 - M10. After a save (whole or partial), every part the save did not write (the header, the other inputs, the production plan, the review pauses) shows the latest server state the page has: a refetch that arrived while the save was _pending_ is kept, and the page never puts the copy of the channel it had when Save was clicked back on screen.
@@ -256,7 +256,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N5. The page MUST NOT keep showing editors for a channel that was deleted.
 - N6. A save MUST NOT replace, on screen, newer server data for parts it did not write with the click-time copy of the channel (no stale snapshot over a newer refetch).
 - N7. After a confirmed write the page MUST NOT keep showing a part as it was before a change that was committed elsewhere before that write (for example the old name after another tab renamed the channel), even when no refetch happened in between.
-- N8. A confirmed write MUST NOT be reported as failed (no `Save failed` toast, no _dirty_ draft kept for a saved input) because the read that follows it failed.
+- N8. A confirmed write MUST NOT be reported as failed (no `Could not save channel` toast, no _dirty_ draft kept for a saved input) because the read that follows it failed.
 - N9. After a channel field definitions `CONFLICT`, `Edit channel` MUST NOT leave discarding every draft as the only way forward, and `Load latest fields` MUST NOT drop a value edit of a field that still exists, drop an added row, or send a value for a field removed elsewhere.
 
 #### Scenario REQ-channel-019.S1: Unsaved edits survive refetches and unrelated mutations
@@ -310,7 +310,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui
 - **Given** the owner typed `"Draft to keep."` inside `Edit channel` and the server holds the next `channels.update` _pending_
 - **When** a refetch happens while it is pending, and the server then rejects it with `"Database unavailable"`
-- **Then** the description input still shows `"Draft to keep."` and the toast reads `Save failed: Database unavailable`
+- **Then** the description input still shows `"Draft to keep."` and the toast reads `Could not save channel: Database unavailable`
 - **When** the owner clicks `Save changes` again and the server accepts it
 - **Then** the second `channels.update` carried `description: "Draft to keep."` and the input is _clean_
 
@@ -321,7 +321,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Given** the owner edited `Channel name` to `"New Name"` and `"Tagline"` Value to `"New tagline"`, and the server will reject `setFieldValues` with `"Values store down"`
 - **When** the owner clicks `Save changes`
 - **Then** the profile header shows `"New Name"` and the name input is _clean_
-- **And** the `"Tagline"` Value input still shows `"New tagline"` and the toast reads `Save failed: Values store down`
+- **And** the `"Tagline"` Value input still shows `"New tagline"` and the toast reads `Could not save channel: Values store down`
 
 #### Scenario REQ-channel-019.S9: A values-only save keeps the newer state read while it was pending
 
@@ -361,7 +361,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut
 - **Given** `ch_1` with channel field `"Tagline"` (`"Follow the money"`), the owner edits only `"Tagline"` Value to `"New tagline"`, and the server will fail the next `channels.get` with `"Network down"`
 - **When** the owner clicks `Save changes` and the server confirms `setFieldValues`
-- **Then** the toast reads `Saved, but refresh failed: Network down` and no toast reads `Save failed`
+- **Then** the toast reads `Saved, but refresh failed: Network down` and no toast reads `Could not save channel`
 - **And** the `"Tagline"` Value input shows `"New tagline"` and is _clean_ (`Save changes` is disabled and sends nothing)
 - **And** the server stores `tagline: "New tagline"`
 
@@ -1159,7 +1159,7 @@ Layers: web-e2e, ui
 
 - M1. Batch all passive edits in the quiet window into one `channels.updateOutputPlan` request with the confirmed `basePlan`; send nothing when the final plan equals the base.
 - M2. Edits during a request form the next batch using its confirmed result as base. Explicit writes flush waiting edits first; deleting the channel discards waiting edits. Hiding the tab, pagehide and unmounting flush immediately.
-- M3. Failure or CAS conflict rolls back to server state and shows one persistent `Changes not saved: <reason>` error toast.
+- M3. Failure or CAS conflict rolls back to server state and shows one persistent `Could not save changes: <reason>` error toast.
 - M4. The plan guide contains five numbered visual sections, a mini timeline, icon legend and an unsaved interactive gate with an `aria-live` caption.
 
 **MUST NOT**

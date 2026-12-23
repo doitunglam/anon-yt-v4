@@ -158,7 +158,7 @@ export function AssistantPanel({
     }
   }, [orpc, queryClient]);
 
-  const { runWithToast } = useActionToast();
+  const { runWithToast, toastReason } = useActionToast();
 
   const [mode, setMode] = useState<Mode>(() => readStoredMode());
   const [composer, setComposer] = useState(requestPrefill);
@@ -290,7 +290,7 @@ export function AssistantPanel({
             mode,
             ...(effectiveSelection ? { selection: effectiveSelection } : {}),
           }),
-        { pending: 'Sending…', success: 'Sent' },
+        { pending: 'Sending…', success: 'Sent', errorPrefix: 'Could not send message' },
         {
           onError: async (sendError) => {
             // Re-read server state so a committed `failed` turn is shown, never stale optimism.
@@ -305,7 +305,7 @@ export function AssistantPanel({
             } catch {
               // Re-read failed; fall through to show the send error in the toast.
             }
-            return errorMessage(sendError);
+            return `Could not send message: ${toastReason(sendError)}`;
           },
         },
       );
@@ -328,14 +328,21 @@ export function AssistantPanel({
         () => api.applyProposal({ proposalId }),
         {
           pending: 'Applying…',
-          success: (result) =>
-            result.proposal.status === 'stale' ? 'Apply failed' : 'Apply finished',
+          success: 'Apply finished',
+          errorPrefix: 'Could not apply proposal',
         },
         {
-          onError: async () => {
+          resultError: (result) => {
+            if (result.proposal.status !== 'stale') return null;
+            const reason = result.proposal.actions
+              .find((action) => action.status === 'refused' && action.reason?.trim())
+              ?.reason?.trim();
+            return reason ? `Could not apply proposal: ${reason}` : 'Could not apply proposal';
+          },
+          onError: async (applyError) => {
             await refreshThread().catch(() => {});
             invalidateAssistantQueries();
-            return 'Apply failed';
+            return `Could not apply proposal: ${toastReason(applyError)}`;
           },
         },
       );
@@ -355,12 +362,16 @@ export function AssistantPanel({
     try {
       const { proposal } = await runWithToast(
         () => api.discardProposal({ proposalId }),
-        { pending: 'Discarding…', success: 'Discarded' },
+        {
+          pending: 'Discarding…',
+          success: 'Discarded',
+          errorPrefix: 'Could not discard proposal',
+        },
         {
           onError: async (discardError) => {
             await refreshThread().catch(() => {});
             invalidateAssistantQueries();
-            return errorMessage(discardError);
+            return `Could not discard proposal: ${toastReason(discardError)}`;
           },
         },
       );
@@ -380,12 +391,16 @@ export function AssistantPanel({
     try {
       const { proposal } = await runWithToast(
         () => api.undoAction({ actionId }),
-        { pending: 'Undoing…', success: 'Undo finished' },
+        {
+          pending: 'Undoing…',
+          success: 'Undo finished',
+          errorPrefix: 'Could not undo change',
+        },
         {
           onError: async (undoError) => {
             await refreshThread().catch(() => {});
             invalidateAssistantQueries();
-            return `Undo failed: ${errorMessage(undoError)}`;
+            return `Could not undo change: ${toastReason(undoError)}`;
           },
         },
       );
@@ -407,6 +422,7 @@ export function AssistantPanel({
       await runWithToast(() => api.cancelTurn({ turnId }), {
         pending: 'Cancelling…',
         success: 'Cancelled',
+        errorPrefix: 'Could not cancel turn',
       });
       await refreshThread().catch(() => {});
       invalidateAssistantQueries();

@@ -226,7 +226,10 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
     expect(yoloBtn.disabled).toBe(true);
 
     await waitFor(() => {
-      expect(screen.getByText(/Changed since proposed/i)).toBeTruthy();
+      expect(screen.getByRole(UI.toastRegion.role)).toHaveTextContent(
+        'Could not apply proposal: CONFLICT: Changed since proposed',
+      );
+      expect(screen.getAllByText(/Changed since proposed/i).length).toBeGreaterThanOrEqual(2);
     });
   });
 
@@ -261,7 +264,9 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
     await waitFor(() => {
       // Then: the panel shows the error, re-reads `getThread`, and renders the server's `failed`
       // turn and error message instead of leaving the pre-send idle state.
-      expect(screen.getByText('Could not queue the turn: Redis down')).toBeInTheDocument();
+      expect(
+        screen.getByText('Could not send message: Could not queue the turn: Redis down'),
+      ).toBeInTheDocument();
       // The panel re-read the thread: the server's `failed` turn is rendered, not a stale idle one.
       expect(screen.getByTestId(TID.assistantFailedBanner)).toHaveTextContent('Failed');
     });
@@ -553,5 +558,150 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
       );
       expect(screen.queryByTestId(TID.toastItem)).toBeNull();
     });
+  });
+
+  it('[REQ-ai-support-001.S4] a stale Apply response settles as a persistent error toast, replaces the card, and re-reads the thread', async () => {
+    const { AssistantPanel } = await loadWebAssistantModules();
+    const staleProposal = makeBaseProposal({
+      status: 'stale',
+      actions: [
+        {
+          ...makeBaseProposal().actions[0]!,
+          status: 'refused',
+          reason: 'Changed since proposed',
+        },
+        {
+          ...makeBaseProposal().actions[1]!,
+          status: 'skipped',
+          reason: 'Stopped after refused action',
+        },
+      ],
+    });
+    const baseServer = createFakeAssistantServer(makeBaseThread());
+    let reads = 0;
+    const api = {
+      ...baseServer,
+      getThread: async (input: { threadId: string }) => {
+        reads += 1;
+        return baseServer.getThread(input);
+      },
+      applyProposal: async () => {
+        baseServer.setThread({ proposals: [staleProposal] });
+        return { proposal: staleProposal };
+      },
+    };
+
+    renderWithProviders(<AssistantPanel api={api} threadId="thr_1" open />);
+    const applyBtn = await screen.findByRole(UI.proposalApplyButton(2).role, {
+      name: UI.proposalApplyButton(2).name,
+    });
+    const initialReads = reads;
+
+    fireEvent.click(applyBtn);
+
+    await waitFor(() => {
+      const toast = screen.getByTestId(TID.toastItem);
+      expect(toast).toHaveAttribute('data-status', 'error');
+      expect(toast).toHaveTextContent('Could not apply proposal: Changed since proposed');
+      expect(screen.queryByTestId(TID.toastAutoCloseProgress)).toBeNull();
+    });
+    expect(screen.getByText('Stale')).toBeInTheDocument();
+    await waitFor(() => expect(reads).toBeGreaterThan(initialReads));
+  });
+
+  it('[REQ-ai-support-008.S2] a partially_applied Apply response keeps the success toast', async () => {
+    const { AssistantPanel } = await loadWebAssistantModules();
+    const partialProposal = makeBaseProposal({
+      status: 'partially_applied',
+      actions: [
+        { ...makeBaseProposal().actions[0]!, status: 'applied' },
+        {
+          ...makeBaseProposal().actions[1]!,
+          status: 'refused',
+          reason: 'Changed since proposed',
+        },
+      ],
+    });
+    const baseServer = createFakeAssistantServer(makeBaseThread());
+    const api = {
+      ...baseServer,
+      applyProposal: async () => {
+        baseServer.setThread({ proposals: [partialProposal] });
+        return { proposal: partialProposal };
+      },
+    };
+
+    renderWithProviders(<AssistantPanel api={api} threadId="thr_1" open />);
+    const applyBtn = await screen.findByRole(UI.proposalApplyButton(2).role, {
+      name: UI.proposalApplyButton(2).name,
+    });
+
+    fireEvent.click(applyBtn);
+
+    await waitFor(() => {
+      const toast = screen.getByTestId(TID.toastItem);
+      expect(toast).toHaveAttribute('data-status', 'success');
+      expect(toast).toHaveTextContent('Apply finished');
+    });
+  });
+
+  it('[REQ-ai-support-001.S5] thrown assistant mutation errors use Could not <verb> <object>: <reason>', async () => {
+    const { AssistantPanel } = await loadWebAssistantModules();
+    const appliedProposal = makeBaseProposal({
+      id: 'prop_2',
+      status: 'applied',
+      actions: [{ ...makeBaseProposal().actions[0]!, status: 'applied' }],
+    });
+    const baseServer = createFakeAssistantServer(
+      makeBaseThread({ proposals: [makeBaseProposal(), appliedProposal] }),
+      {
+        sendError: new Error('Queue offline'),
+        applyError: new Error('Proposal locked'),
+        discardError: new Error('Already closed'),
+        undoError: new Error('Changed since applied'),
+      },
+    );
+
+    renderWithProviders(<AssistantPanel api={baseServer} threadId="thr_1" open />);
+    const composer = await screen.findByRole(UI.assistantComposer.role, {
+      name: UI.assistantComposer.name,
+    });
+
+    fireEvent.change(composer, { target: { value: 'Hello' } });
+    fireEvent.click(
+      screen.getByRole(UI.assistantSendButton.role, { name: UI.assistantSendButton.name }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole(UI.toastRegion.role)).toHaveTextContent(
+        'Could not send message: Queue offline',
+      ),
+    );
+
+    fireEvent.click(
+      screen.getByRole(UI.proposalApplyButton(2).role, { name: UI.proposalApplyButton(2).name }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole(UI.toastRegion.role)).toHaveTextContent(
+        'Could not apply proposal: Proposal locked',
+      ),
+    );
+
+    fireEvent.click(
+      screen.getByRole(UI.proposalDiscardButton.role, { name: UI.proposalDiscardButton.name }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole(UI.toastRegion.role)).toHaveTextContent(
+        'Could not discard proposal: Already closed',
+      ),
+    );
+
+    fireEvent.click(
+      screen.getByRole(UI.proposalUndoButton.role, { name: UI.proposalUndoButton.name }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole(UI.toastRegion.role)).toHaveTextContent(
+        'Could not undo change: Changed since applied',
+      ),
+    );
   });
 });

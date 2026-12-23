@@ -154,7 +154,7 @@ export function NewChannelModal({
       const created = await runWithToast(() => createChannel(submitValues, requestId), {
         pending: 'Creating channel…',
         success: 'Channel created',
-        errorPrefix: 'Create failed',
+        errorPrefix: 'Could not create channel',
       });
       requestIdRef.current = null;
       lastFailedFormRef.current = null;

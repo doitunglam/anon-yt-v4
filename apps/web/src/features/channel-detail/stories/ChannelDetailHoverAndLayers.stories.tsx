@@ -404,7 +404,7 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
       within(findOutputRow(canvas, 'Clippings')).getByTestId(TID.actorChip),
     ).toHaveAttribute('data-actor', 'you');
 
-    // An explicit write still answers: Output deleted with Undo, then Output created.
+    // An explicit write still answers: Output deleted with Undo, then Output restored.
     const toastRegion = () => screen.getByRole(UI.toastRegion.role);
     await userEvent.click(
       canvas.getByRole(UI.removeOutputButton('Shorts').role, {

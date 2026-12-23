@@ -586,7 +586,7 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan passive
 
   await removedToast.getByRole(UI.toastUndoButton.role, { name: UI.toastUndoButton.name }).click();
   await expect(outputItem(page, 'Shorts')).toBeVisible();
-  await expect(toastContaining(page, 'Output created')).toBeVisible();
+  await expect(toastContaining(page, 'Output restored')).toBeVisible();
   await expect(toastContaining(page, 'Added Shorts to Assembly')).toHaveCount(0);
   expect(
     (await channelsApi.get(channel.id)).outputPlan.types.some((t) => t.name === 'Shorts'),
@@ -1510,7 +1510,7 @@ test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its m
       releaseWrite();
       const errorToast = toastItems(page).last();
       await expect(errorToast).toHaveAttribute('data-status', 'error');
-      await expect(errorToast).toContainText('Changes not saved');
+      await expect(errorToast).toContainText('Could not save changes');
       await expect(errorToast).toContainText(writeReason);
       await expect(toastItems(page)).toHaveCount(1);
       await expectStepContinues(page, 'Script');

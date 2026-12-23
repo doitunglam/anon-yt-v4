@@ -49,7 +49,7 @@ function ToastDemo({ action, drive }: ToastDemoProps): ReactNode {
                 void runWithToast(action, {
                   pending: 'Saving…',
                   success: 'Saved',
-                  errorPrefix: 'Save failed',
+                  errorPrefix: 'Could not save changes',
                 }).catch(() => {});
               }}
             >
@@ -230,10 +230,10 @@ export const ErrorToast = meta.story({
   play: async ({ step }) => {
     await step('S2: the toast turns into the error with the server reason', async () => {
       await startSave(async () =>
-        waitFor(() => expect(toastRegion()).toHaveTextContent('Save failed: boom')),
+        waitFor(() => expect(toastRegion()).toHaveTextContent('Could not save changes: boom')),
       );
       const region = toastRegion();
-      await expect(region).toHaveTextContent('Save failed: boom');
+      await expect(region).toHaveTextContent('Could not save changes: boom');
       await expect(region).not.toHaveTextContent('Saving…');
       await expect(toastWithStatus(region, 'error')).not.toBeNull();
       await expect(toastWithStatus(region, 'pending')).toBeNull();
@@ -255,16 +255,16 @@ export const ErrorToastDismissed = meta.story({
   play: async ({ step }) => {
     await step('N1: the error toast is still shown before the owner acts', async () => {
       await startSave(async () =>
-        waitFor(() => expect(toastRegion()).toHaveTextContent('Save failed: boom')),
+        waitFor(() => expect(toastRegion()).toHaveTextContent('Could not save changes: boom')),
       );
-      await expect(toastRegion()).toHaveTextContent('Save failed: boom');
+      await expect(toastRegion()).toHaveTextContent('Could not save changes: boom');
       await expect(dismissButton()).toBeInTheDocument();
     });
 
     await step('Dismiss notification removes the toast', async () => {
       await userEvent.click(dismissButton());
       await waitFor(() => expect(queryToastRegion()).toBeNull());
-      await expect(screen.queryByText('Save failed: boom')).toBeNull();
+      await expect(screen.queryByText('Could not save changes: boom')).toBeNull();
     });
   },
 });

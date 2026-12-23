@@ -214,7 +214,7 @@ describe('passive plan commits', () => {
     expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
     expect(screen.getAllByTestId(TID.toastItem)).toHaveLength(1);
     expect(screen.getByTestId(TID.toastItem)).toHaveTextContent(
-      'Changes not saved: Output plan changed elsewhere',
+      'Could not save changes: Output plan changed elsewhere',
     );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
@@ -711,7 +711,7 @@ describe('passive plan edits while another write is pending', () => {
       write = hook.result.current.writes.runWrite(() => held, {
         pending: 'Deleting channel…',
         success: 'Channel deleted',
-        errorPrefix: 'Delete failed',
+        errorPrefix: 'Could not delete channel',
       });
       hook.result.current.passive.edit(planEdits.toggleStepReview('script'));
     });

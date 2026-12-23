@@ -229,15 +229,17 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
     .click();
   const errorToast = page
     .getByRole(UI.toastRegion.role)
-    .getByText(/^Save failed: /)
+    .getByText(/^Could not save channel: /)
     .last();
   await expect(errorToast).toHaveText(
-    'Save failed: Description must be lean (at most 3 sentences and 500 characters)',
+    'Could not save channel: Description must be lean (at most 3 sentences and 500 characters)',
   );
   await expect(description).toHaveValue('One. Two. Three. Four.');
   expect((await channelsApi.get(channel.id)).description).toBe('Filings explained.');
 
-  const errorToastItem = page.getByTestId(TID.toastItem).filter({ hasText: 'Save failed' });
+  const errorToastItem = page
+    .getByTestId(TID.toastItem)
+    .filter({ hasText: 'Could not save channel' });
   await expect(errorToastItem).toHaveCount(1);
   await expect(errorToastItem).toHaveAttribute('data-status', 'error');
   await errorToastItem

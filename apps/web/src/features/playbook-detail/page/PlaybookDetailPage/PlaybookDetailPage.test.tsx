@@ -1,7 +1,7 @@
 import type { MoveDetail, MoveUse } from '@aio/contract';
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../../shared/api';
@@ -371,9 +371,12 @@ describe('Playbook detail Studio desk interactions', () => {
     });
     renderPlaybookDetail('move_1', client);
     await user.click(await screen.findByRole('button', { name: 'Reject' }));
+    expect(await screen.findByRole('button', { name: 'Confirm reject' })).toBeInTheDocument();
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
     expect(spies.playbookRejectVersion).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Confirm reject' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(spies.playbookRejectVersion).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Reject' }));

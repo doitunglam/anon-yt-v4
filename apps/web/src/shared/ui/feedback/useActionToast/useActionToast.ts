@@ -10,7 +10,7 @@ export interface ActionToastMessages<T = unknown> {
   action?: ToastAction | ((result: T) => ToastAction | undefined);
 }
 
-export interface ActionToastOptions {
+export interface ActionToastOptions<T = unknown> {
   quietError?: (error: unknown) => boolean;
   /**
    * Custom error text: receives the error and returns the toast message, or `null` when the failure
@@ -19,13 +19,20 @@ export interface ActionToastOptions {
    * `<errorPrefix>: <reason>` text is used.
    */
   onError?: (error: unknown) => Promise<string | null> | string | null;
+  /**
+   * Inspects a resolved result when the API answered normally but the outcome is a failure (for
+   * example a `stale` proposal). Returning a non-empty message settles the pending toast as a
+   * persistent error while still returning the result to the caller; returning `null` or
+   * `undefined` keeps the normal success path.
+   */
+  resultError?: (result: T) => string | null | undefined;
 }
 
 export interface UseActionToastResult {
   runWithToast: <T>(
     action: () => Promise<T>,
     messages: ActionToastMessages<T>,
-    options?: ActionToastOptions,
+    options?: ActionToastOptions<T>,
   ) => Promise<T>;
   /**
    * Shows one settled toast with no action behind it, for a follow-up that is not the write itself
@@ -122,11 +129,16 @@ export function useActionToast(): UseActionToastResult {
     async <T>(
       action: () => Promise<T>,
       messages: ActionToastMessages<T>,
-      options?: ActionToastOptions,
+      options?: ActionToastOptions<T>,
     ): Promise<T> => {
       const toastId = addToast('pending', messages.pending);
       try {
         const result = await action();
+        const failure = options?.resultError?.(result);
+        if (failure) {
+          updateToast(toastId, 'error', failure);
+          return result;
+        }
         const success =
           typeof messages.success === 'function' ? messages.success(result) : messages.success;
         const resolvedAction =

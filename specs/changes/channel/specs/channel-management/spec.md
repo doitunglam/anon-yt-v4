@@ -303,7 +303,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **When** the owner submits `"Macro Wtach"` and sees the error toast
 - **Then** the list shows `"Macro Wtach"` (re-read after the failure)
 - **When** the owner corrects the name to `"Macro Watch"` and submits again
-- **Then** that call carried a new `requestId` and succeeded, the list shows both `"Macro Wtach"` and `"Macro Watch"`, and no toast reads `Create failed: Request … already created a different channel`
+- **Then** that call carried a new `requestId` and succeeded, the list shows both `"Macro Wtach"` and `"Macro Watch"`, and no toast reads `Could not create channel: Request … already created a different channel`
 
 #### Scenario REQ-channel-021.S11: An unchanged retry with an empty Language keeps its requestId
 
