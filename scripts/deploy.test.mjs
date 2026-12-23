@@ -1,6 +1,6 @@
 /* global process */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -54,7 +54,11 @@ async function startHealthStub(initialState) {
   return {
     port,
     state,
-    close: () => new Promise((resolve) => server.close(resolve)),
+    close: () =>
+      new Promise((resolve) => {
+        server.closeAllConnections?.();
+        server.close(resolve);
+      }),
   };
 }
 
@@ -226,15 +230,26 @@ process.exit(0);
       writeFileSync(envFile, `${lines.join('\n')}\n`);
     },
     run(envName, extraEnv = {}) {
-      return spawnSync(process.execPath, [DEPLOY_SCRIPT, envName, '--env-file', envFile], {
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          PATH: `${binDir}:${process.env.PATH ?? ''}`,
-          DEPLOY_HEALTH_TIMEOUT_MS: '400',
-          DEPLOY_HEALTH_INTERVAL_MS: '25',
-          ...extraEnv,
-        },
+      return new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, [DEPLOY_SCRIPT, envName, '--env-file', envFile], {
+          env: {
+            ...process.env,
+            PATH: `${binDir}:${process.env.PATH ?? ''}`,
+            DEPLOY_HEALTH_TIMEOUT_MS: '400',
+            DEPLOY_HEALTH_INTERVAL_MS: '25',
+            ...extraEnv,
+          },
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', (chunk) => {
+          stdout += chunk.toString('utf8');
+        });
+        child.stderr.on('data', (chunk) => {
+          stderr += chunk.toString('utf8');
+        });
+        child.on('error', reject);
+        child.on('close', (status) => resolve({ status, stdout, stderr }));
       });
     },
   };
@@ -291,7 +306,7 @@ describe('scripts/deploy/deploy.mjs', () => {
       GH_TOKEN: 'test-token',
     });
 
-    const res = env.run('dev');
+    const res = await env.run('dev');
     assert.equal(res.status, 0, `expected exit 0, stderr: ${res.stderr}`);
 
     const version = JSON.parse(readFileSync(join(env.stateDir, 'version.json'), 'utf8'));
@@ -347,7 +362,7 @@ describe('scripts/deploy/deploy.mjs', () => {
       GH_TOKEN: 'test-token',
     });
 
-    const res = env.run('dev');
+    const res = await env.run('dev');
     assert.equal(res.status, 0, `expected exit 0, stderr: ${res.stderr}`);
     assert.equal(res.stdout.trim(), '', 'quiet when nothing changed');
     assert.equal(res.stderr.trim(), '', 'no stderr when nothing changed');
@@ -397,7 +412,7 @@ describe('scripts/deploy/deploy.mjs', () => {
       GH_TOKEN: 'test-token',
     });
 
-    const res = env.run('dev');
+    const res = await env.run('dev');
     assert.notEqual(res.status, 0, 'failed health check must exit non-zero after rollback');
     assert.match(
       `${res.stdout}\n${res.stderr}`,
@@ -484,7 +499,7 @@ describe('scripts/deploy/deploy.mjs', () => {
       GH_TOKEN: 'test-token',
     });
 
-    const res = env.run('dev');
+    const res = await env.run('dev');
     assert.equal(res.status, 0, `expected exit 0, stderr: ${res.stderr}`);
 
     const remainingImages = env.readFixture().images;
@@ -505,7 +520,7 @@ describe('scripts/deploy/deploy.mjs', () => {
     );
   });
 
-  it('skips when another deploy run already holds an active lock', () => {
+  it('skips when another deploy run already holds an active lock', async () => {
     const env = createFakeEnv({
       commits: ['commit_1'],
       trees: { commit_1: 'tree_1' },
@@ -534,7 +549,7 @@ describe('scripts/deploy/deploy.mjs', () => {
       GH_TOKEN: 'test-token',
     });
 
-    const res = env.run('dev');
+    const res = await env.run('dev');
     assert.equal(res.status, 0, 'active lock exits cleanly without failing the timer');
     assert.equal(env.readCalls().length, 0, 'does not run git, gh, or docker while locked');
   });
