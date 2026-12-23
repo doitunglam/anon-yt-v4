@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { JobsListPage } from '../../features/jobs-list';
 
 /**
@@ -11,16 +11,7 @@ export const Route = createFileRoute('/jobs/')({
 });
 
 function JobsIndexRoute() {
-  const navigate = useNavigate();
+  const { history } = useRouter();
 
-  return (
-    <JobsListPage
-      onSelectJob={(runId) => {
-        void navigate({ to: '/jobs/$runId', params: { runId } });
-      }}
-      onJobCreated={(runId) => {
-        void navigate({ to: '/jobs/$runId', params: { runId } });
-      }}
-    />
-  );
+  return <JobsListPage onOpen={(href) => history.push(href)} />;
 }

@@ -278,7 +278,7 @@ test.describe('corner radii and spacing oracle', () => {
     await expectNoTouchingRadii(page, 'playbook-detail 1440x900 light');
 
     await page.goto('/jobs');
-    await expect(page.getByRole('heading', { level: 1, name: 'New job' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
     await setContext(page, VIEWPORTS[1], 'dark');
     await expectNoTouchingRadii(page, 'jobs-list 768x1024 dark');
   });

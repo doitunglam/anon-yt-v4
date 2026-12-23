@@ -1,227 +1,141 @@
-import { useForm } from '@mantine/form';
-import {
-  Alert,
-  Anchor,
-  Button,
-  Card,
-  Group,
-  Paper,
-  Skeleton,
-  Stack,
-  Table,
-  Text,
-  Textarea,
-  Title,
-} from '@mantine/core';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { JobStatus } from '@aio/contract';
+import { useId, useState, type ReactNode } from 'react';
+import { Alert, Anchor, Button, Group, Paper, Skeleton, Stack, Text, Title } from '@mantine/core';
+import { useInterval } from '@mantine/hooks';
+import { useQuery } from '@tanstack/react-query';
+import type { Job } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
-import { useActionToast } from '../../../../shared/ui';
-import { StatusBadge } from '../../../../shared/ui';
-import { formatTimestamp, jobTitle, shortRunId } from '../../../../shared/ui';
-import classes from './JobsListPage.module.css';
+import { JobRow } from '../../components/JobRow';
+import { groupJobs } from '../../model/jobGroups';
 
 export interface JobsListPageProps {
-  onSelectJob: (runId: string) => void;
-  onJobCreated: (runId: string) => void;
+  /** Opens an app path: a job page, the page that needs the owner, or Channels. */
+  onOpen: (href: string) => void;
 }
+
+const FINISHED_PAGE = 20;
+const LIVE_REFRESH_MS = 4_000;
+const CLOCK_MS = 30_000;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
 }
 
-/** The create form's values, so a validation error is attached to the field it belongs to. */
-interface NewJobValues {
-  prompt: string;
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const headingId = useId();
+  return (
+    <Stack component="section" aria-labelledby={headingId} gap="xs">
+      <Title order={2} id={headingId} size="h4">
+        {title}
+      </Title>
+      {children}
+    </Stack>
+  );
 }
 
 /**
- * The Jobs overview at `/` and `/jobs` (REQ-channel-026.S2, docs/ui-guide.md §1–§4).
+ * The Jobs page at `/` and `/jobs`: what needs the owner, what is running, and what finished. Work
+ * is started elsewhere (a series, an episode or a playbook move), so the page only reads.
  *
- * One job per view: the owner reads the runs at a glance and starts one. The prompt form is an
- * `@mantine/form` uncontrolled form (RULE-mantine-full): validation lives in `validate`, the
- * submit runs through `form.onSubmit`, so the button can never fire an empty or double request and
- * every field error is rendered by the Mantine input that owns it. A failed create is reported in
- * an `Alert` beside the form and the prompt stays as typed, so a retry needs no retyping.
- *
- * The list names each run by what it does (`jobTitle`, `RULE-human-titles`); the short run id is a
- * quiet reference beside it, and every timestamp is in the owner's locale (ui-checklist D6).
+ * It refreshes itself while something is queued or running; TanStack Query holds the interval back
+ * while the tab is hidden. A refresh keeps the rows on screen, so nothing jumps or flashes.
  */
-export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
+export function JobsListPage({ onOpen }: JobsListPageProps) {
   const { orpc } = useApi();
-  const queryClient = useQueryClient();
-  const { runWithToast } = useActionToast();
+  const [finishedShown, setFinishedShown] = useState(FINISHED_PAGE);
+  const [now, setNow] = useState(() => Date.now());
+  useInterval(() => setNow(Date.now()), CLOCK_MS, { autoInvoke: true });
 
-  const form = useForm<NewJobValues>({
-    mode: 'uncontrolled',
-    initialValues: { prompt: '' },
-    validate: {
-      // The API rejects an empty prompt, so the form says so in the same words as the server rule
-      // instead of sending a request that can only fail.
-      prompt: (value) => (value.trim().length > 0 ? null : 'Prompt is required'),
-    },
+  const jobsQuery = useQuery({
+    ...orpc.jobs.list.queryOptions(),
+    refetchInterval: (query) =>
+      query.state.data && groupJobs(query.state.data).running.length > 0 ? LIVE_REFRESH_MS : false,
+    refetchOnWindowFocus: 'always',
   });
 
-  const jobsQuery = useQuery(orpc.jobs.list.queryOptions());
-
-  const createJobMutation = useMutation(
-    orpc.jobs.create.mutationOptions({
-      onSuccess: async (data) => {
-        form.reset();
-        await queryClient.invalidateQueries({ queryKey: orpc.jobs.list.key() });
-        onJobCreated(data.runId);
-      },
-    }),
-  );
-
-  const jobs = jobsQuery.data ?? [];
-  const createFailed = createJobMutation.isError;
+  const jobs = jobsQuery.data;
+  const groups = groupJobs(jobs ?? []);
+  // A run that changed after the last clock tick is "now", never in the future.
+  const clock = Math.max(now, jobsQuery.dataUpdatedAt);
+  const rows = (items: Job[], needsYou = false) =>
+    items.map((job) => (
+      <JobRow key={job.runId} job={job} needsYou={needsYou} now={clock} onOpen={onOpen} />
+    ));
 
   return (
     <Stack gap="lg">
-      <Card component="section" aria-labelledby="new-job-heading">
-        <Stack gap="md">
-          <Title order={1} id="new-job-heading" size="h2">
-            New job
-          </Title>
-          <form
-            onSubmit={form.onSubmit(async (values) => {
-              if (createJobMutation.isPending) {
-                return;
-              }
-              try {
-                await runWithToast(
-                  () => createJobMutation.mutateAsync({ prompt: values.prompt.trim() }),
-                  {
-                    pending: 'Starting job…',
-                    success: 'Job started',
-                    errorPrefix: 'Could not start job',
-                  },
-                );
-              } catch {
-                // The mutation retains its error for the form alert.
-              }
-            })}
-          >
-            <Stack gap="sm">
-              <Textarea
-                key={form.key('prompt')}
-                label="Prompt"
-                rows={3}
-                placeholder="Describe the task for the agent…"
-                disabled={createJobMutation.isPending}
-                {...form.getInputProps('prompt')}
-              />
-              {createFailed ? (
-                <Alert color="red" variant="light" title="Create failed" role="alert">
-                  Failed to create job: {errorMessage(createJobMutation.error)}
-                </Alert>
+      <Title order={1}>Jobs</Title>
+
+      {jobsQuery.isLoading ? (
+        <Stack gap="xs" role="status" aria-label="Loading jobs…">
+          <Skeleton height={64} radius="md" />
+          <Skeleton height={64} radius="md" />
+          <Skeleton height={64} radius="md" />
+        </Stack>
+      ) : null}
+
+      {jobs?.length === 0 ? (
+        <Paper withBorder p="lg">
+          <Stack align="center" gap="xs">
+            <Text size="sm" c="dimmed">
+              No jobs yet
+            </Text>
+            <Group justify="center">
+              <Anchor
+                href="/channels"
+                size="sm"
+                mih={{ base: 44, sm: 'auto' }}
+                display="inline-flex"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onOpen('/channels');
+                }}
+              >
+                Go to Channels
+              </Anchor>
+            </Group>
+          </Stack>
+        </Paper>
+      ) : null}
+
+      {jobs && jobs.length > 0 ? (
+        <>
+          <Section title="Needs you">
+            {groups.needsYou.length > 0 ? (
+              rows(groups.needsYou, true)
+            ) : (
+              <Text size="sm" c="dimmed">
+                Nothing needs you
+              </Text>
+            )}
+          </Section>
+          {groups.running.length > 0 ? (
+            <Section title="Running">{rows(groups.running)}</Section>
+          ) : null}
+          {groups.finished.length > 0 ? (
+            <Section title="Finished">
+              {rows(groups.finished.slice(0, finishedShown))}
+              {groups.finished.length > finishedShown ? (
+                <Group justify="center">
+                  <Button
+                    variant="default"
+                    mih={{ base: 44, sm: 'auto' }}
+                    onClick={() => setFinishedShown((shown) => shown + FINISHED_PAGE)}
+                  >
+                    Show more
+                  </Button>
+                </Group>
               ) : null}
-              <Group justify="flex-end">
-                <Button
-                  type="submit"
-                  mih={{ base: 44, sm: 'auto' }}
-                  disabled={createJobMutation.isPending}
-                  loading={createJobMutation.isPending}
-                >
-                  {createJobMutation.isPending ? 'Starting…' : 'Start job'}
-                </Button>
-              </Group>
-            </Stack>
-          </form>
-        </Stack>
-      </Card>
-
-      <Card component="section" aria-labelledby="jobs-list-heading">
-        <Stack gap="md">
-          <Group justify="space-between" wrap="wrap" gap="sm">
-            <Title order={2} id="jobs-list-heading" size="h4">
-              Jobs
-            </Title>
-            <Button
-              variant="default"
-              mih={{ base: 44, sm: 'auto' }}
-              onClick={() => void jobsQuery.refetch()}
-              disabled={jobsQuery.isFetching}
-              loading={jobsQuery.isFetching}
-            >
-              {jobsQuery.isFetching ? 'Refreshing…' : 'Refresh'}
-            </Button>
-          </Group>
-
-          {jobsQuery.isLoading ? (
-            <Stack gap="xs" aria-busy>
-              <Skeleton height={36} radius="sm" />
-              <Skeleton height={36} radius="sm" />
-              <Skeleton height={36} radius="sm" />
-            </Stack>
+            </Section>
           ) : null}
+        </>
+      ) : null}
 
-          {jobsQuery.isError ? (
-            <Alert color="red" variant="light" title="Load failed" role="alert">
-              Failed to load jobs: {errorMessage(jobsQuery.error)}
-            </Alert>
-          ) : null}
-
-          {jobsQuery.data && jobs.length === 0 ? (
-            <Paper withBorder p="lg">
-              <Stack align="center" gap="xs">
-                <Text size="sm" c="dimmed">
-                  No jobs yet. Submit a prompt above to start one.
-                </Text>
-              </Stack>
-            </Paper>
-          ) : null}
-
-          {jobs.length > 0 ? (
-            <Table highlightOnHover verticalSpacing="sm">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Job</Table.Th>
-                  <Table.Th visibleFrom="sm">Run</Table.Th>
-                  <Table.Th>Status</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {jobs.map((job) => (
-                  <Table.Tr key={job.runId}>
-                    <Table.Td>
-                      <Stack gap={2}>
-                        <Anchor
-                          href={`/jobs/${encodeURIComponent(job.runId)}`}
-                          size="sm"
-                          fw={600}
-                          mih={{ base: 44, sm: 'auto' }}
-                          className={classes.title}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            onSelectJob(job.runId);
-                          }}
-                        >
-                          <Text component="span" inherit lineClamp={2}>
-                            {jobTitle(job)}
-                          </Text>
-                        </Anchor>
-                        <Text size="xs" c="dimmed" className={classes.tabularNums}>
-                          {`Updated ${formatTimestamp(job.updatedAt)}`}
-                        </Text>
-                      </Stack>
-                    </Table.Td>
-                    <Table.Td visibleFrom="sm" className={classes.fit}>
-                      <Text size="xs" c="dimmed" ff="monospace">
-                        {shortRunId(job.runId)}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td className={classes.fit}>
-                      <StatusBadge status={job.status as JobStatus} />
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          ) : null}
-        </Stack>
-      </Card>
+      {/* Below the list, so a failed refresh never pushes the rows down. */}
+      {jobsQuery.isError ? (
+        <Alert color="red" variant="light" role="alert">
+          {`Could not load jobs: ${errorMessage(jobsQuery.error)}`}
+        </Alert>
+      ) : null}
     </Stack>
   );
 }

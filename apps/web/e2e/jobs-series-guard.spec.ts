@@ -73,18 +73,19 @@ test('[REQ-series-005.S4] [UIC-B3] the Jobs list shows a whole Awaiting approval
 
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/');
-  const table = page.getByRole('table');
-  await expect(table.getByText('Awaiting approval').first()).toBeVisible();
-  const [tableBox, cardBox] = await Promise.all([
-    table.boundingBox(),
-    page.getByRole('region', { name: 'Jobs' }).boundingBox(),
-  ]);
-  expect(tableBox!.x + tableBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width - 10);
-  const statusBoxes = await table
-    .getByText('Awaiting approval')
-    .evaluateAll((items) =>
-      items.map((item) => ({ text: item.scrollWidth, box: item.clientWidth })),
-    );
-  for (const { text, box } of statusBoxes) expect(text).toBeLessThanOrEqual(box + 1);
+  const needsYou = page.getByRole('region', { name: 'Needs you' });
+  const row = needsYou.getByRole('article').filter({ hasText: 'Phone UI Series' });
+  const status = row.getByText('Awaiting approval');
+  await expect(status).toBeVisible();
+  const [statusBox, rowBox] = await Promise.all([status.boundingBox(), row.boundingBox()]);
+  expect(statusBox!.x + statusBox!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width - 10);
+  const { text, box } = await status.evaluate((item) => ({
+    text: item.scrollWidth,
+    box: item.clientWidth,
+  }));
+  expect(text).toBeLessThanOrEqual(box + 1);
   await expectReflow(page, 'jobs list at 320px');
+
+  await row.getByRole('button', { name: 'Open series' }).click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}/series/${series.id}$`));
 });
