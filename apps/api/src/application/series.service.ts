@@ -5,7 +5,7 @@ import type {
   SeriesPlanStartInput,
 } from '@aio/agent-events';
 import {
-  SERIES_EPISODE_COUNT_DEFAULT,
+  NEW_ITEM_DEFAULTS,
   type ApproveSeriesPlanInput,
   type ApproveSeriesPlanOutput,
   type CreateSeriesInput,
@@ -35,6 +35,7 @@ import type {
   EntityIdGenerator,
   EventBus,
   IdGenerator,
+  NewItemDefaultsRepository,
   PlanRunStarted,
   RunRepository,
   SeriesJobQueue,
@@ -63,6 +64,8 @@ export interface SeriesServiceDeps {
   entityIdGenerator: EntityIdGenerator;
   idGenerator: IdGenerator;
   clock: Clock;
+  /** The owner's defaults for a new series; a double that leaves it out gets the built-in ones. */
+  newItemDefaultsRepository?: NewItemDefaultsRepository;
 }
 
 function toPlannedEpisodeDto(episode: Episode): PlannedEpisode {
@@ -150,7 +153,7 @@ export class SeriesService {
     const title = validateSeriesTitle(input.title);
     const topic = validateSeriesTopic(input.topic ?? '');
     const episodeCount = validateSeriesEpisodeCount(
-      input.episodeCount ?? SERIES_EPISODE_COUNT_DEFAULT,
+      input.episodeCount ?? (await this.defaultEpisodeCount()),
     );
     const now = this.deps.clock.now();
 
@@ -172,6 +175,11 @@ export class SeriesService {
 
     await this.deps.seriesRepository.create(series);
     return toSeriesDetailDto(series, channel, [], {});
+  }
+
+  private async defaultEpisodeCount(): Promise<number> {
+    const defaults = (await this.deps.newItemDefaultsRepository?.get()) ?? NEW_ITEM_DEFAULTS;
+    return defaults.episodesPerSeries;
   }
 
   async getSeries(input: GetSeriesInput): Promise<SeriesDetail> {

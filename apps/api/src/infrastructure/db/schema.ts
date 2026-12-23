@@ -14,6 +14,7 @@ import type {
 } from '@aio/contract';
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -254,6 +255,23 @@ export const productionSettingsTable = pgTable('production_settings', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** One row (`default`) once the owner has saved a value; none means the contract's defaults. */
+export const newItemDefaultsTable = pgTable(
+  'new_item_defaults',
+  {
+    id: text('id').primaryKey().default('default'),
+    language: text('language').notNull().default('English'),
+    episodesPerSeries: integer('episodes_per_series').notNull().default(5),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      'new_item_defaults_episodes_per_series_check',
+      sql`${table.episodesPerSeries} between 1 and 20`,
+    ),
+  ],
+);
+
 // --- AI Support (Stage 5) ---------------------------------------------------
 
 export const assistantThreadsTable = pgTable('assistant_threads', {
@@ -357,10 +375,7 @@ export const assistantProposalActionsTable = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex('assistant_proposal_actions_proposal_order_uidx').on(
-      table.proposalId,
-      table.order,
-    ),
+    uniqueIndex('assistant_proposal_actions_proposal_order_uidx').on(table.proposalId, table.order),
     index('assistant_proposal_actions_proposal_id_idx').on(table.proposalId),
   ],
 );

@@ -92,6 +92,7 @@ test('[REQ-video-002.S3] raising the cap on /settings admits the waiting episode
     });
     const save = settings.getByRole(UI.saveSettingsButton.role, {
       name: UI.saveSettingsButton.name,
+      exact: true,
     });
     await expect(cap).toHaveValue('1');
     await cap.fill('2');

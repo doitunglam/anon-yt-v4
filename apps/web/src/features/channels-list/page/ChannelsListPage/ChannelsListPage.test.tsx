@@ -266,12 +266,15 @@ describe('ChannelsListPage', () => {
 
     badge.focus();
     expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument();
-    const info = screen.getByRole(UI.statusRefusalInfoButton.role, { name: UI.statusRefusalInfoButton.name });
+    const info = screen.getByRole(UI.statusRefusalInfoButton.role, {
+      name: UI.statusRefusalInfoButton.name,
+    });
     await user.click(info);
     expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument());
-
+    await waitFor(() =>
+      expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument(),
+    );
   });
 
   it('[REQ-channel-013.S2] creates a new channel from the overview form and displays toast confirmation', async () => {
@@ -429,7 +432,9 @@ describe('ChannelsListPage', () => {
     });
     expect(newTriggers).toHaveLength(2);
     expect(within(cards[0]!).getByText('AA')).toBeInTheDocument();
-    expect(within(cards[0]!).getByTestId(TID.channelCardMeta)).not.toHaveTextContent('5 review pauses');
+    expect(within(cards[0]!).getByTestId(TID.channelCardMeta)).not.toHaveTextContent(
+      '5 review pauses',
+    );
     expect(within(cards[0]!).getByTestId(TID.channelCardMeta)).not.toHaveTextContent('8 fields');
     expect(within(cards[1]!).getByTestId(TID.channelCardMeta)).not.toHaveTextContent(
       'No review pauses',
@@ -542,7 +547,9 @@ describe('REQ-channel-021 New channel form after a failed create', () => {
     await waitFor(() => expect(screen.getByText('Macro Watch')).toBeInTheDocument());
     expect(screen.getByText('Macro Wtach')).toBeInTheDocument();
     expect(
-      screen.queryByText(/Could not create channel: Request .* already created a different channel/),
+      screen.queryByText(
+        /Could not create channel: Request .* already created a different channel/,
+      ),
     ).not.toBeInTheDocument();
   });
 
@@ -657,5 +664,28 @@ describe('app shell primary navigation', () => {
 
     await user.click(channelsLink());
     expect(router.state.location.pathname).toBe('/channels');
+  });
+});
+
+describe('ChannelsListPage New channel defaults', () => {
+  it.each([
+    ['the stored language', async () => ({ language: 'French', episodesPerSeries: 8 }), 'French'],
+    [
+      'English when the settings cannot be loaded',
+      async () => {
+        throw new Error('offline');
+      },
+      'English',
+    ],
+  ])('opens the New channel window with %s', async (_name, newItemDefaultsGet, language) => {
+    const user = userEvent.setup();
+    const { client } = createMockApiClient({ channelsList: async () => [], newItemDefaultsGet });
+    renderWithProviders(<ChannelsListPage />, { client });
+
+    await user.click((await screen.findAllByRole('button', { name: /New channel/ }))[0]!);
+
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue(language),
+    );
   });
 });

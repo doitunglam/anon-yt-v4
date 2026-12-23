@@ -170,9 +170,7 @@ test('[REQ-video-ui-002.S1] [REQ-video-ui-002.S2] [REQ-video-ui-009.S1] [REQ-vid
     // The cards say the same thing as the server, and Produce is offered only where it can be
     // used: every card carries the spec's exact wording, including the 1-based line position
     // `series.get` reports for a waiting episode (REQ-video-018 M3, REQ-video-002 M2).
-    await expect(episodeRow(tabA, ep1!.title).getByTestId(TID.episodePill)).toHaveText(
-      'Producing',
-    );
+    await expect(episodeRow(tabA, ep1!.title).getByTestId(TID.episodePill)).toHaveText('Producing');
     await expect(episodeRow(tabA, ep2!.title).getByTestId(TID.episodePill)).toHaveText(
       'Waiting · 1st in line',
     );
@@ -202,7 +200,9 @@ test('[REQ-video-ui-002.S1] [REQ-video-ui-002.S2] [REQ-video-ui-009.S1] [REQ-vid
     await openEpisode(tabA, ep2!.id, ep2!.title);
     await expect(tabA.getByTestId(TID.entityStatusBadge)).toHaveText('Waiting · 1st in line');
     await expect(produceButton(tabA)).toHaveCount(0);
-    await expect(tabA.getByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name })).toHaveCount(0);
+    await expect(
+      tabA.getByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name }),
+    ).toHaveCount(0);
 
     // ---- 6. `tabB` raises the cap to 2 on /settings: pending toast, success toast, and the new
     //         value survives a reload.
@@ -231,7 +231,9 @@ test('[REQ-video-ui-002.S1] [REQ-video-ui-002.S2] [REQ-video-ui-009.S1] [REQ-vid
       await route.continue();
     });
     await cap.fill('2');
-    await tabB.getByRole(UI.saveSettingsButton.role, { name: UI.saveSettingsButton.name }).click();
+    await tabB
+      .getByRole(UI.saveSettingsButton.role, { name: UI.saveSettingsButton.name, exact: true })
+      .click();
     await saveStarted;
     await expect(toastMessage(tabB, 'Saving production settings…')).toBeVisible();
     releaseSave!();
@@ -254,7 +256,9 @@ test('[REQ-video-ui-002.S1] [REQ-video-ui-002.S2] [REQ-video-ui-009.S1] [REQ-vid
     await expect(tabA.getByTestId(TID.entityStatusBadge)).toHaveText('Producing', {
       timeout: 30_000,
     });
-    await expect(tabA.getByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name })).toHaveCount(0);
+    await expect(
+      tabA.getByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name }),
+    ).toHaveCount(0);
     await expect(
       tabA.getByTestId(TID.episodeStepSection('investigation')).getByRole('textbox'),
     ).toHaveCount(0);

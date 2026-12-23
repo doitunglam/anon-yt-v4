@@ -3,7 +3,7 @@ import { Button, Group, Stack, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { PlusIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { useApi } from '../../../../shared/api';
+import { useApi, useNewItemDefaults } from '../../../../shared/api';
 import { UI } from '../../../../shared/ui';
 import { ChannelsListSection } from '../../components/ChannelsListSection';
 import { NewChannelModal } from '../../modals/NewChannelModal';
@@ -26,6 +26,7 @@ export function ChannelsListPage({
 }: ChannelsListPageProps): ReactNode {
   const { orpc } = useApi();
   const { createChannel, refreshList } = useChannelCreation();
+  const { language } = useNewItemDefaults();
   const [createOpened, createModal] = useDisclosure(false);
 
   const channelsQuery = useQuery(orpc.channels.list.queryOptions());
@@ -58,6 +59,7 @@ export function ChannelsListPage({
       />
 
       <NewChannelModal
+        defaultLanguage={language}
         opened={createOpened}
         onClose={createModal.close}
         createChannel={createChannel}

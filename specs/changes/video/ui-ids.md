@@ -19,6 +19,10 @@ Mirror new keys into `apps/web/src/shared/ui/lib/test-ids.ts` during the red/gre
 | `episodeReviewRoundsInput`      | role+name | textbox `Episode review rounds (1–5)`, Mantine `NumberInput` on `/settings`       | REQ-video-ui-009.S4         |
 | `productionSettingsSection`     | role+name | region `Production` on `/settings`                                                | REQ-video-ui-009.S1         |
 | `saveSettingsButton`            | role+name | button `Save`, primary submit button on `/settings`                               | REQ-video-ui-009.S1, S2     |
+| `newItemDefaultsSection`        | role+name | region `New channels and series` on `/settings`                                   | REQ-video-ui-009.S1         |
+| `defaultLanguageInput`          | role+name | combobox `Language`, `LanguageSelect` in that region                              | REQ-video-ui-009.S1         |
+| `episodesPerSeriesInput`        | role+name | textbox `Episodes per series`, Mantine `NumberInput` in that region               | REQ-video-ui-009.S1         |
+| `saveDefaultsButton`            | role+name | button `Save defaults`, secondary submit button on `/settings`                    | REQ-video-ui-009.S1         |
 
 ## Series `Planned episodes` extension (`/channels/$channelId/series/$seriesId`)
 

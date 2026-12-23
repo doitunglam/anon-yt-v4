@@ -24,6 +24,10 @@ function makeSettingsClient(options: {
     options.updateSettings ?? (async (input: UpdateProductionSettingsInput) => input),
   );
   const client = {
+    newItemDefaults: {
+      get: async () => ({ language: 'English', episodesPerSeries: 5 }),
+      update: async (input: object) => input,
+    },
     production: {
       getSettings,
       updateSettings: async (input: UpdateProductionSettingsInput) => ({
@@ -71,9 +75,7 @@ describe('ProductionSettingsPage', () => {
     await user.type(input, '3');
     await user.click(saveButton);
 
-    expect(
-      await screen.findByText('Episodes in production set to 3'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Episodes in production set to 3')).toBeInTheDocument();
     expect(updateSettings).toHaveBeenCalledTimes(1);
     expect(updateSettings).toHaveBeenCalledWith({ episodesInProduction: 3 });
     expect(input).toHaveValue('3');

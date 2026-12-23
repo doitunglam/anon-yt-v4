@@ -16,6 +16,7 @@ export * from './status/StatusPill';
 export * from './primitives/IconAction';
 export * from './primitives/InfoTip';
 export * from './primitives/LanguageSelect';
+export * from './lib/useFormDefault';
 export * from './status/StatusBadge';
 export * from './feedback/ToastProvider';
 export * from './feedback/ToastSlot';

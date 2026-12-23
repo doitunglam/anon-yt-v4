@@ -495,7 +495,7 @@ test.describe('Video UI quality oracles', () => {
         const capInput = byUi(opened.page, UI.episodesInProductionInput);
         await expect(capInput).toBeVisible();
         await capInput.fill(cap);
-        await byUi(opened.page, UI.saveSettingsButton).click();
+        await byUi(opened.page, UI.saveSettingsButton, true).click();
         await expect(
           opened.page
             .getByTestId(TID.toastItem)

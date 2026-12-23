@@ -26,6 +26,10 @@ function settingsClient(options: {
 }): ApiClient {
   let settings = { episodesInProduction: options.cap ?? 1, ...ROUNDS };
   return {
+    newItemDefaults: {
+      get: async () => ({ language: 'English', episodesPerSeries: 5 }),
+      update: async (input: object) => input,
+    },
     production: {
       getSettings: async () => {
         if (options.holdLoad) return new Promise<never>(() => {});
@@ -271,5 +275,35 @@ export const SaveReviewRounds = meta.story({
     );
     await expect(await canvas.findByText('Episode review rounds set to 5')).toBeInTheDocument();
     await expect(writes).toEqual([{ episodeReviewRounds: 5 }]);
+  },
+});
+
+/** [SETTINGS-defaults] Saving what new channels and series start with names what was saved. */
+export const SaveDefaults = meta.story({
+  name: '[SETTINGS-defaults] Save new channel and series defaults',
+  tags: ['no-visual'],
+  parameters: { apiClient: () => settingsClient({}) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = await canvas.findByRole(UI.episodesPerSeriesInput.role, {
+      name: UI.episodesPerSeriesInput.name,
+    });
+    await expect(
+      canvas.getByRole(UI.defaultLanguageInput.role, { name: UI.defaultLanguageInput.name }),
+    ).toHaveValue('English');
+    const save = canvas.getByRole(UI.saveDefaultsButton.role, {
+      name: UI.saveDefaultsButton.name,
+    });
+    await expect(save).toBeDisabled();
+
+    await userEvent.clear(input);
+    await userEvent.type(input, '8');
+    await userEvent.click(save);
+
+    await expect(await canvas.findByText('Episodes per series set to 8')).toBeInTheDocument();
+    await expect(input).toHaveValue('8');
+    await expect(
+      canvas.getByRole(UI.newItemDefaultsSection.role, { name: UI.newItemDefaultsSection.name }),
+    ).toBeInTheDocument();
   },
 });

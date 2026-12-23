@@ -4,6 +4,7 @@ export * from './assistant-tool-schemas.js';
 export * from './contract.js';
 export * from './episode-schemas.js';
 export * from './events.js';
+export * from './new-item-defaults-schemas.js';
 export * from './playbook-schemas.js';
 export * from './schemas.js';
 export * from './series-schemas.js';

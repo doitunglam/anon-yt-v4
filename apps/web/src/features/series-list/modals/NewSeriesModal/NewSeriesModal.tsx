@@ -3,7 +3,7 @@ import { Alert, Button, Group, NumberInput, Stack, Text, Textarea, TextInput } f
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  SERIES_EPISODE_COUNT_DEFAULT,
+  NEW_ITEM_DEFAULTS,
   SERIES_EPISODE_COUNT_MAX,
   SERIES_EPISODE_COUNT_MIN,
   SERIES_TITLE_MAX_CHARS,
@@ -11,7 +11,13 @@ import {
   type CreateSeriesInput,
   type SeriesDetail,
 } from '@aio/contract';
-import { EditorModal, EditorModalFooter, UI, toastReason } from '../../../../shared/ui';
+import {
+  EditorModal,
+  EditorModalFooter,
+  UI,
+  toastReason,
+  useFormDefault,
+} from '../../../../shared/ui';
 import classes from './NewSeriesModal.module.css';
 
 /** The dialog's own values, before they are normalised into `CreateSeriesInput`. */
@@ -25,6 +31,8 @@ export interface NewSeriesModalProps {
   opened: boolean;
   /** The series is created for this channel; the page never passes it twice. */
   channelId: string;
+  /** The episode count the dialog starts with. */
+  defaultEpisodeCount?: number;
   /** Requests a close that the dialog itself answered (clean, or the draft was discarded). */
   onClose: () => void;
   /** Sends exactly one `series.create` for this submit (`REQ-series-013.S1`). */
@@ -33,9 +41,9 @@ export interface NewSeriesModalProps {
   onCreated: (series: SeriesDetail) => void | Promise<void>;
 }
 
-function clampEpisodeCount(value: number | string): number {
+function clampEpisodeCount(value: number | string, fallback: number): number {
   const parsed = typeof value === 'number' ? value : Number.parseInt(value, 10);
-  if (!Number.isFinite(parsed)) return SERIES_EPISODE_COUNT_DEFAULT;
+  if (!Number.isFinite(parsed)) return fallback;
   return Math.min(SERIES_EPISODE_COUNT_MAX, Math.max(SERIES_EPISODE_COUNT_MIN, Math.round(parsed)));
 }
 
@@ -59,13 +67,19 @@ export function NewSeriesModal({
   onClose,
   createSeries,
   onCreated,
+  defaultEpisodeCount = NEW_ITEM_DEFAULTS.episodesPerSeries,
 }: NewSeriesModalProps): ReactNode {
   const [confirmDiscard, discard] = useDisclosure(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
+  const initialValues: NewSeriesValues = {
+    title: '',
+    topic: '',
+    episodeCount: defaultEpisodeCount,
+  };
   const form = useForm<NewSeriesValues>({
     mode: 'uncontrolled',
-    initialValues: { title: '', topic: '', episodeCount: SERIES_EPISODE_COUNT_DEFAULT },
+    initialValues,
     validate: {
       title: (value) => {
         const title = value.trim();
@@ -92,6 +106,8 @@ export function NewSeriesModal({
       },
     },
   });
+
+  useFormDefault(form, initialValues, 'episodeCount');
 
   const submitting = form.submitting;
 
@@ -123,7 +139,7 @@ export function NewSeriesModal({
         channelId,
         title: values.title.trim(),
         topic: values.topic.trim(),
-        episodeCount: clampEpisodeCount(values.episodeCount),
+        episodeCount: clampEpisodeCount(values.episodeCount, defaultEpisodeCount),
       });
       onClose();
       await onCreated(created);
