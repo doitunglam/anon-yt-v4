@@ -422,8 +422,7 @@ jobs:
           cat > "$SMOKE_DIR/version.json" <<EOF
           {"env":"ci","branch":"ci","commit":"${GITHUB_SHA}","tree":"${EXPECTED_TREE}","deployedAt":"2026-01-01T00:00:00.000Z"}
           EOF
-          export VERSION_FILE="$SMOKE_DIR/version.json"
-          docker compose -p aio-ci -f docker-compose.deploy.yml --env-file "$SMOKE_DIR/ci.env" up -d
+          env -i PATH="$PATH" HOME="$HOME" USER="${USER:-}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" DOCKER_HOST="${DOCKER_HOST:-}" DOCKER_CONFIG="${DOCKER_CONFIG:-}" APP_IMAGE="$APP_IMAGE" VERSION_FILE="$SMOKE_DIR/version.json" docker compose -p aio-ci -f docker-compose.deploy.yml --env-file "$SMOKE_DIR/ci.env" up -d
           node --input-type=module <<'NODE'
           const base = 'http://127.0.0.1:4602';
           const expectedTree = process.env.EXPECTED_TREE;
@@ -458,7 +457,7 @@ jobs:
           });
           if (!apiRes.ok) throw new Error(`API /channels failed: ${apiRes.status}`);
           const apiBody = await apiRes.json();
-          if (!Array.isArray(apiBody.channels)) throw new Error('API /channels did not return channels array');
+          if (!Array.isArray(apiBody)) throw new Error('API /channels did not return an array');
 
           await new Promise((resolve, reject) => {
             const ws = new WebSocket('ws://127.0.0.1:4602/ws');
@@ -486,8 +485,8 @@ jobs:
           SMOKE_DIR: ${{ runner.temp }}/aio-ci-smoke
         run: |
           if [ -f "$SMOKE_DIR/ci.env" ]; then
-            VERSION_FILE="$SMOKE_DIR/version.json" docker compose -p aio-ci -f docker-compose.deploy.yml --env-file "$SMOKE_DIR/ci.env" logs --tail=50 || true
-            VERSION_FILE="$SMOKE_DIR/version.json" docker compose -p aio-ci -f docker-compose.deploy.yml --env-file "$SMOKE_DIR/ci.env" down -v --remove-orphans || true
+            env -i PATH="$PATH" HOME="$HOME" USER="${USER:-}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" DOCKER_HOST="${DOCKER_HOST:-}" DOCKER_CONFIG="${DOCKER_CONFIG:-}" APP_IMAGE="$APP_IMAGE" VERSION_FILE="$SMOKE_DIR/version.json" docker compose -p aio-ci -f docker-compose.deploy.yml --env-file "$SMOKE_DIR/ci.env" logs --tail=50 || true
+            env -i PATH="$PATH" HOME="$HOME" USER="${USER:-}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" DOCKER_HOST="${DOCKER_HOST:-}" DOCKER_CONFIG="${DOCKER_CONFIG:-}" APP_IMAGE="$APP_IMAGE" VERSION_FILE="$SMOKE_DIR/version.json" docker compose -p aio-ci -f docker-compose.deploy.yml --env-file "$SMOKE_DIR/ci.env" down -v --remove-orphans || true
           fi
 
   # Preserve the branch-protection check name and require all independent jobs to succeed.

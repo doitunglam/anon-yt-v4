@@ -22,6 +22,20 @@ const DEFAULT_BRANCHES = {
 
 const TRUSTED_ENV_REPOS = ['aio-dev', 'aio-stg'];
 const REQUIRED_RUNNING_SERVICES = ['postgres', 'redis', 'api', 'worker', 'web'];
+const DOCKER_HOST_ENV_KEYS = ['PATH', 'HOME', 'USER', 'XDG_RUNTIME_DIR', 'DOCKER_HOST', 'DOCKER_CONFIG'];
+
+function buildComposeEnv(fileVars, appImage, versionFile) {
+  const clean = {};
+  for (const key of DOCKER_HOST_ENV_KEYS) {
+    if (process.env[key] !== undefined) clean[key] = process.env[key];
+  }
+  return {
+    ...clean,
+    ...fileVars,
+    APP_IMAGE: appImage,
+    VERSION_FILE: versionFile,
+  };
+}
 
 function log(message) {
   process.stdout.write(`[deploy] ${message}\n`);
@@ -302,17 +316,11 @@ function dumpPostgresIfRunning({
   return dumpPath;
 }
 
-function composeUp({ project, composeFile, envFile, appImage, versionFile, baseEnv }) {
+function composeUp({ project, composeFile, envFile, composeEnv }) {
   runCmd(
     'docker',
     ['compose', '-p', project, '-f', composeFile, '--env-file', envFile, 'up', '-d', '--remove-orphans'],
-    {
-      env: {
-        ...baseEnv,
-        APP_IMAGE: appImage,
-        VERSION_FILE: versionFile,
-      },
-    },
+    { env: composeEnv },
   );
 }
 
@@ -454,7 +462,8 @@ async function main() {
   }
 
   const fileVars = parseEnvFile(envFile);
-  const cfg = { ...fileVars, ...process.env };
+  // Env file values win over caller process.env so host/CI variables cannot leak into a deploy.
+  const cfg = { ...process.env, ...fileVars };
 
   const project = cfg.COMPOSE_PROJECT_NAME || `aio-${envName}`;
   const branch = cfg.DEPLOY_BRANCH || DEFAULT_BRANCHES[envName];
@@ -517,12 +526,7 @@ async function main() {
     checkoutCommit(repoDir, targetCommit);
     const targetImage = ensureImage(envName, repoDir, targetCommit, targetTree);
     const composeFile = join(repoDir, 'docker-compose.deploy.yml');
-    const composeEnv = {
-      ...process.env,
-      ...fileVars,
-      APP_IMAGE: targetImage,
-      VERSION_FILE: versionFile,
-    };
+    const composeEnv = buildComposeEnv(fileVars, targetImage, versionFile);
 
     dumpPostgresIfRunning({
       project,
@@ -552,9 +556,7 @@ async function main() {
         project,
         composeFile,
         envFile,
-        appImage: targetImage,
-        versionFile,
-        baseEnv: { ...process.env, ...fileVars },
+        composeEnv,
       });
 
       const healthy = await waitForHealth({
@@ -607,9 +609,7 @@ async function main() {
           project,
           composeFile,
           envFile,
-          appImage: prevImage,
-          versionFile,
-          baseEnv: { ...process.env, ...fileVars },
+          composeEnv: buildComposeEnv(fileVars, prevImage, versionFile),
         });
         await waitForHealth({
           port: webPort,
