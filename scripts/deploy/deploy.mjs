@@ -437,21 +437,27 @@ async function main() {
     writeJson(versionFile, nextVersion);
 
     log(`deploying ${targetImage} (commit ${targetCommit.slice(0, 12)}) to ${project}`);
-    composeUp({
-      project,
-      composeFile,
-      envFile,
-      appImage: targetImage,
-      versionFile,
-      baseEnv: { ...process.env, ...fileVars },
-    });
+    let healthy = false;
+    try {
+      composeUp({
+        project,
+        composeFile,
+        envFile,
+        appImage: targetImage,
+        versionFile,
+        baseEnv: { ...process.env, ...fileVars },
+      });
 
-    const healthy = await waitForHealth({
-      port: webPort,
-      expectedTree: targetTree,
-      timeoutMs: healthTimeoutMs,
-      intervalMs: healthIntervalMs,
-    });
+      healthy = await waitForHealth({
+        port: webPort,
+        expectedTree: targetTree,
+        timeoutMs: healthTimeoutMs,
+        intervalMs: healthIntervalMs,
+      });
+    } catch (err) {
+      logError(`deploy startup failed for ${targetImage}: ${err.message}`);
+      healthy = false;
+    }
 
     if (!healthy) {
       logError(`health check failed for ${targetImage} on 127.0.0.1:${webPort}`);
