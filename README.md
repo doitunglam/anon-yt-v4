@@ -170,6 +170,14 @@ then hands off to BackstopJS. The container reaches that server through the shar
 Only the baselines and the two config files are tracked in git; `bitmaps_test/`, `html_report/`,
 `json_report/`, and `ci_report/` are gitignored.
 
+## Deployment
+
+`dev` (`aio-dev`, `127.0.0.1:4702`, branch `develop` → `https://d-yts.pinekin.dev`) and `stg`
+(`aio-stg`, `127.0.0.1:4802`, branch `release/4.0`) run from one multi-stage Docker image per git
+tree hash via `docker-compose.deploy.yml` and the pull-based `scripts/deploy/deploy.mjs` script
+(driven by systemd user timers in `deploy/systemd/`). See [docs/deployment.md](docs/deployment.md)
+for setup, rollback, logs, and data reset instructions.
+
 ## Troubleshooting
 
 - **Port already in use**: Update the conflicting port in `.env` (and matching `DATABASE_URL` / `REDIS_URL` / `OTEL_EXPORTER_OTLP_ENDPOINT` / `API_URL` / `VITE_API_URL`) and re-run `pnpm infra:up`.
