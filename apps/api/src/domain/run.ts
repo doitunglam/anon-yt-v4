@@ -1,5 +1,16 @@
 import type { AgentEvent, JobKind, JobStatus } from '@aio/contract';
 
+/** What a run works on, as the repository reads it beside the run. `null`: none, or deleted. */
+export interface RunSubject {
+  /** The series and channel of the run's series or episode. */
+  seriesId: string | null;
+  channelId: string | null;
+  channelName: string | null;
+  seriesTitle: string | null;
+  episodeTitle: string | null;
+  moveName: string | null;
+}
+
 export interface Run {
   id: string;
   kind?: JobKind;
@@ -9,6 +20,8 @@ export interface Run {
   moveId?: string | null;
   /** The Video episode an `episode` run produces (absent for every other run kind). */
   episodeId?: string | null;
+  /** Read-only: filled on reads, ignored on writes. */
+  subject?: RunSubject;
   status: JobStatus;
   prompt: string;
   createdAt: Date;

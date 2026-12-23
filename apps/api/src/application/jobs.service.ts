@@ -30,8 +30,31 @@ export interface JobsServiceDeps {
   version: string;
 }
 
+function toSubjectDto({ kind, subject }: Run): Partial<Job> {
+  if (kind === 'series_plan') {
+    return {
+      seriesTitle: subject?.seriesTitle ?? null,
+      channelName: subject?.channelName ?? null,
+    };
+  }
+  if (kind === 'playbook-move') {
+    return { moveName: subject?.moveName ?? null };
+  }
+  if (kind === 'episode') {
+    return {
+      seriesId: subject?.seriesId ?? null,
+      channelId: subject?.channelId ?? null,
+      episodeTitle: subject?.episodeTitle ?? null,
+      seriesTitle: subject?.seriesTitle ?? null,
+      channelName: subject?.channelName ?? null,
+    };
+  }
+  return {};
+}
+
 function toJobDto(run: Run): Job {
   return {
+    ...toSubjectDto(run),
     runId: run.id,
     ...(run.kind ? { kind: run.kind } : {}),
     ...(run.kind === 'series_plan'
