@@ -1,0 +1,164 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-app}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+    logging: *default-logging
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+    logging: *default-logging
+
+  migrate:
+    image: ${APP_IMAGE:?APP_IMAGE is required}
+    restart: 'no'
+    command: ['node', 'apps/api/dist/infrastructure/db/migrate.js']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      API_PORT: ${API_PORT:-4101}
+      WEB_PORT: ${WEB_PORT:-8080}
+      OTEL_SDK_DISABLED: 'true'
+    mem_limit: 256m
+    logging: *default-logging
+
+  api:
+    image: ${APP_IMAGE:?APP_IMAGE is required}
+    restart: unless-stopped
+    command: ['node', 'apps/api/dist/main.js']
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      API_PORT: ${API_PORT:-4101}
+      WEB_PORT: ${WEB_PORT:-8080}
+      WEB_ORIGIN: ${WEB_ORIGIN:?WEB_ORIGIN is required}
+      WS_HEARTBEAT_INTERVAL_MS: ${WS_HEARTBEAT_INTERVAL_MS:-25000}
+      MEDIA_DIR: /app/.media
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: ${OTEL_API_SERVICE_NAME:-aio-api}
+    volumes:
+      - media_data:/app/.media
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:' + (process.env.API_PORT || '4101') + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    mem_limit: 512m
+    logging: *default-logging
+
+  worker:
+    image: ${APP_IMAGE:?APP_IMAGE is required}
+    restart: unless-stopped
+    command: ['node', 'apps/worker/dist/index.js']
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      API_URL: http://api:${API_PORT:-4101}
+      MEDIA_DIR: /app/.media
+      TTS_ADAPTER: ${TTS_ADAPTER:-fake}
+      VIDEO_RENDERER: ${VIDEO_RENDERER:-fake}
+      EPISODE_OUTSIDE_POLL_MS: ${EPISODE_OUTSIDE_POLL_MS:-30000}
+      EPISODE_SWEEP_INTERVAL_MS: ${EPISODE_SWEEP_INTERVAL_MS:-60000}
+      EPISODE_DEAD_AFTER_MS: ${EPISODE_DEAD_AFTER_MS:-600000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: ${OTEL_WORKER_SERVICE_NAME:-aio-worker}
+    volumes:
+      - media_data:/app/.media
+    healthcheck:
+      test: ['CMD-SHELL', 'kill -0 1']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m
+    logging: *default-logging
+
+  web:
+    image: ${APP_IMAGE:?APP_IMAGE is required}
+    restart: unless-stopped
+    command: ['caddy', 'run', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile']
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_PORT: ${API_PORT:-4101}
+    ports:
+      - '127.0.0.1:${WEB_PUBLISH_PORT:?WEB_PUBLISH_PORT is required}:8080'
+    volumes:
+      - '${VERSION_FILE:-./deploy/version.default.json}:/srv/meta/version.json:ro'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8080/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    mem_limit: 128m
+    logging: *default-logging
+
+volumes:
+  postgres_data:
+  redis_data:
+  media_data:
