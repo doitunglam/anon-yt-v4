@@ -149,6 +149,10 @@ appendFileSync(
     args,
     appImage: process.env.APP_IMAGE ?? null,
     versionFile: process.env.VERSION_FILE ?? null,
+    databaseUrl: process.env.DATABASE_URL ?? null,
+    redisUrl: process.env.REDIS_URL ?? null,
+    postgresDb: process.env.POSTGRES_DB ?? null,
+    otelEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? null,
   }) + '\\n',
 );
 if (args[0] === 'image' && args[1] === 'inspect') {
@@ -936,5 +940,64 @@ describe('scripts/deploy/deploy.mjs', () => {
     assert.equal(res.status, 0);
     const ghCall = env.readCalls().find((c) => c.cmd === 'gh');
     assert.equal(ghCall?.token, '', 'does not inject a GH_TOKEN when omitted');
+  });
+
+  it('prefers the env file over caller process.env for both cfg and docker compose calls', async () => {
+    const env = createFakeEnv({
+      commits: ['commit_env_isolation'],
+      trees: { commit_env_isolation: 'tree_env_isolation' },
+      runs: [{ headSha: 'commit_env_isolation', conclusion: 'success', event: 'push', databaseId: 90 }],
+      images: ['aio-dev:tree_env_isolation'],
+      postgresRunning: true,
+    });
+    cleanups.push(() => rmSync(env.root, { recursive: true, force: true }));
+
+    const server = await startHealthStub({
+      healthy: true,
+      versionFile: join(env.stateDir, 'version.json'),
+    });
+    cleanups.push(() => server.close());
+
+    env.writeEnv({
+      DEPLOY_ENV: 'dev',
+      COMPOSE_PROJECT_NAME: 'aio-dev',
+      DEPLOY_BRANCH: 'develop',
+      DEPLOY_REPO_URL: 'https://example.invalid/repo.git',
+      DEPLOY_GITHUB_REPO: 'doitunglam/anon-yt-v4',
+      DEPLOY_STATE_DIR: env.stateDir,
+      WEB_PUBLISH_PORT: String(server.port),
+      WEB_ORIGIN: 'https://d-yts.pinekin.dev',
+      POSTGRES_USER: 'aio_dev',
+      POSTGRES_PASSWORD: 'secret',
+      POSTGRES_DB: 'aio_dev',
+      DATABASE_URL: 'postgresql://aio_dev:secret@postgres:5432/aio_dev',
+      REDIS_URL: 'redis://redis:6379/0',
+    });
+
+    // Simulate a caller shell with conflicting local/CI env vars.
+    const res = await env.run('dev', {
+      COMPOSE_PROJECT_NAME: 'aio-wrong',
+      DEPLOY_BRANCH: 'wrong-branch',
+      WEB_PUBLISH_PORT: '1',
+      POSTGRES_USER: 'wrong_user',
+      POSTGRES_DB: 'wrong_db',
+      DATABASE_URL: 'postgresql://app:app@127.0.0.1:15432/app',
+      REDIS_URL: 'redis://127.0.0.1:16379/8',
+      OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:24318',
+    });
+    assert.equal(res.status, 0, `env file must win over caller process.env, stderr: ${res.stderr}`);
+
+    const composeCalls = env.readCalls().filter((c) => c.cmd === 'docker' && c.args[0] === 'compose');
+    assert.ok(composeCalls.length >= 2, 'ran compose commands');
+    for (const call of composeCalls) {
+      assert.equal(call.databaseUrl, 'postgresql://aio_dev:secret@postgres:5432/aio_dev');
+      assert.equal(call.redisUrl, 'redis://redis:6379/0');
+      assert.equal(call.postgresDb, 'aio_dev');
+      assert.equal(call.otelEndpoint, null, 'does not leak caller OTEL_EXPORTER_OTLP_ENDPOINT into compose');
+      assert.ok(call.args.includes('aio-dev'), 'uses env file compose project name');
+    }
+    const pgDump = composeCalls.find((c) => c.args.includes('pg_dump'));
+    assert.ok(pgDump?.args.includes('aio_dev'), 'pg_dump uses env file POSTGRES_DB and POSTGRES_USER');
+    assert.ok(!pgDump?.args.includes('wrong_db'), 'pg_dump ignores caller POSTGRES_DB');
   });
 });

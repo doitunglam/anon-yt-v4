@@ -199,6 +199,23 @@ describe('CI workflow', () => {
     );
   });
 
+  it('scrubs workflow-level env vars from every docker compose call in deploy-smoke including teardown', () => {
+    const deployJob = jobs()['deploy-smoke'];
+    const composeLines = deployJob
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.includes('docker compose '));
+    assert.ok(composeLines.length >= 3, 'deploy-smoke runs compose up, logs, and down');
+    for (const line of composeLines) {
+      assert.match(
+        line,
+        /^env -i\b.*\bdocker compose\b/,
+        `every compose call must scrub workflow env with env -i: ${line}`,
+      );
+      assert.match(line, /--env-file "\$SMOKE_DIR\/ci\.env"/, `uses ci.env: ${line}`);
+    }
+  });
+
   /** The shard numbers of the Playwright job's matrix. */
   function shards() {
     const match = /^ {6}fail-fast: false\n {6}matrix:\n {8}shard: \[([\d, ]+)\]$/m.exec(
