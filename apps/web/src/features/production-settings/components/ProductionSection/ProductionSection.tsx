@@ -78,6 +78,8 @@ export function ProductionSection({ stored }: { stored: ProductionSettings }) {
               label={label}
               description={description}
               descriptionProps={{ fz: 'xs' }}
+              w="100%"
+              maw="16rem"
               min={limits.min}
               max={limits.max}
               clampBehavior="none"

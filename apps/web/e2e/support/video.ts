@@ -1,4 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
+import type { ProductionSettings } from '@aio/contract';
 import pg from 'pg';
 import { TID, UI } from '../../src/shared/ui/lib/test-ids.js';
 import { expect } from './fixtures.js';
@@ -114,20 +115,15 @@ export async function setOutputApprovers(
 }
 
 /** The current episodes-in-production cap. */
-export async function readSettings(
-  request: APIRequestContext,
-): Promise<{ episodesInProduction: number }> {
-  return send<{ episodesInProduction: number }>(request, 'GET', '/production/settings');
+export async function readSettings(request: APIRequestContext): Promise<ProductionSettings> {
+  return send<ProductionSettings>(request, 'GET', '/production/settings');
 }
 
 /** Changes the cap the way the Settings page does, admitting waiting episodes on the server. */
 export async function setCap(request: APIRequestContext, cap: number): Promise<void> {
-  const settings = await send<{ episodesInProduction: number }>(
-    request,
-    'PUT',
-    '/production/settings',
-    { episodesInProduction: cap },
-  );
+  const settings = await send<ProductionSettings>(request, 'PUT', '/production/settings', {
+    episodesInProduction: cap,
+  });
   expect(settings.episodesInProduction).toBe(cap);
 }
 

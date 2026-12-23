@@ -38,6 +38,12 @@ test.afterEach(async ({ request }) => {
  * `ep_1` keeps its production slot because its run row is held (no sleep decides the window), so
  * `ep_2` really waits behind it until the real `episode:admit` job runs on the raised cap.
  */
+const UNCHANGED_ROUNDS = {
+  seriesPlanReviewRounds: 3,
+  playbookMoveReviewRounds: 3,
+  episodeReviewRounds: 3,
+};
+
 test('[REQ-video-002.S3] raising the cap on /settings admits the waiting episode, and an out-of-range cap is refused with the stored cap unchanged', async ({
   context,
   page,
@@ -91,7 +97,7 @@ test('[REQ-video-002.S3] raising the cap on /settings admits the waiting episode
     await cap.fill('2');
     await save.click();
     await expect(toastMessage(settings, 'Episodes in production set to 2')).toBeVisible();
-    expect(await readSettings(request)).toEqual({ episodesInProduction: 2 });
+    expect(await readSettings(request)).toEqual({ episodesInProduction: 2, ...UNCHANGED_ROUNDS });
     expect(puts).toHaveLength(1);
 
     // ---- Then: `ep_2` is admitted on the server with no other action, and the open episode page
@@ -108,11 +114,13 @@ test('[REQ-video-002.S3] raising the cap on /settings admits the waiting episode
     for (const value of ['0', '11']) {
       await cap.fill(value);
       await save.click();
-      await expect(cap).toHaveAccessibleDescription('Enter a whole number from 1 to 10');
+      await expect(cap).toHaveAccessibleDescription(
+        'Enter a whole number from 1 to 10 Episodes made at the same time',
+      );
       await expect(cap).toHaveAttribute('aria-invalid', 'true');
       await expect(toastMessage(settings, `Episodes in production set to ${value}`)).toHaveCount(0);
       expect(puts).toHaveLength(1);
-      expect(await readSettings(request)).toEqual({ episodesInProduction: 2 });
+      expect(await readSettings(request)).toEqual({ episodesInProduction: 2, ...UNCHANGED_ROUNDS });
     }
 
     // A reload shows the stored cap, not the refused draft.

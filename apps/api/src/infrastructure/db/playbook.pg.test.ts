@@ -13,6 +13,7 @@ import type { EventBus, PlaybookJobQueue } from '../../domain/ports.js';
 import { createTestDatabase, interleave, type TestDatabase } from '../../testing/pg-test-db.js';
 import { DrizzlePlaybookRepository } from './drizzle-playbook.repository.js';
 import { DrizzleRunRepository } from './drizzle-run.repository.js';
+import { DrizzleProductionSettingsRepository } from './drizzle-production-settings.repository.js';
 
 let t: TestDatabase;
 
@@ -81,6 +82,7 @@ function makeService(
   };
 
   const service = new PlaybookService({
+    productionSettingsRepository: new DrizzleProductionSettingsRepository(db),
     playbookRepository: new DrizzlePlaybookRepository(db),
     runRepository: new DrizzleRunRepository(db),
     playbookJobQueue,

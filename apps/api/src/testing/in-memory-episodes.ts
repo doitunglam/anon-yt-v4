@@ -1,3 +1,8 @@
+import type { ProductionSettings, UpdateProductionSettingsInput } from '@aio/contract';
+import {
+  DEFAULT_PRODUCTION_SETTINGS,
+  mergeProductionSettings,
+} from '../domain/production-settings.js';
 import type { AgentEvent } from '@aio/agent-events';
 
 export type EpisodeStatus =
@@ -103,9 +108,7 @@ export interface EpisodeStartInput {
   maxRounds: number;
 }
 
-export interface ProductionSettings {
-  episodesInProduction: number;
-}
+export type { ProductionSettings };
 
 export interface EpisodeRepository {
   getDetail(episodeId: string): Promise<EpisodeDetail | null>;
@@ -166,7 +169,7 @@ export interface EpisodeRepository {
 
 export interface ProductionSettingsRepository {
   getSettings(): Promise<ProductionSettings>;
-  updateSettings(input: ProductionSettings, now: Date): Promise<ProductionSettings>;
+  updateSettings(input: UpdateProductionSettingsInput, now: Date): Promise<ProductionSettings>;
 }
 
 export class InMemoryEpisodeNotFoundError extends Error {
@@ -785,7 +788,7 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
 }
 
 export class InMemoryProductionSettingsRepository implements ProductionSettingsRepository {
-  private episodesInProduction = 1;
+  private settings = { ...DEFAULT_PRODUCTION_SETTINGS };
   private readonly ValidationError: new (message: string) => Error;
 
   constructor(errors: Pick<EpisodeErrorConstructors, 'EpisodeValidationError'> = {}) {
@@ -793,19 +796,12 @@ export class InMemoryProductionSettingsRepository implements ProductionSettingsR
   }
 
   async getSettings(): Promise<ProductionSettings> {
-    return { episodesInProduction: this.episodesInProduction };
+    return { ...this.settings };
   }
 
-  async updateSettings(input: ProductionSettings): Promise<ProductionSettings> {
-    if (
-      !Number.isInteger(input.episodesInProduction) ||
-      input.episodesInProduction < 1 ||
-      input.episodesInProduction > 10
-    ) {
-      throw new this.ValidationError('episodesInProduction must be an integer 1..10');
-    }
-    this.episodesInProduction = input.episodesInProduction;
-    return { episodesInProduction: this.episodesInProduction };
+  async updateSettings(input: UpdateProductionSettingsInput): Promise<ProductionSettings> {
+    this.settings = mergeProductionSettings(this.settings, input, this.ValidationError);
+    return { ...this.settings };
   }
 }
 
@@ -847,7 +843,7 @@ export interface ApiVideoModules {
   };
   ProductionSettingsService: new (deps: Record<string, unknown>) => {
     getSettings(): Promise<ProductionSettings>;
-    updateSettings(input: ProductionSettings): Promise<ProductionSettings>;
+    updateSettings(input: UpdateProductionSettingsInput): Promise<ProductionSettings>;
   };
   DrizzleEpisodeRepository: new (db: unknown) => EpisodeRepository;
   DrizzleProductionSettingsRepository: new (db: unknown) => ProductionSettingsRepository;
@@ -857,7 +853,7 @@ export interface ApiVideoModules {
 }
 
 export async function loadApiVideoModules(): Promise<ApiVideoModules> {
-  const [serviceMod, settingsMod, repoMod, domainMod] = await Promise.all([
+  const [serviceMod, settingsMod, repoMod, settingsRepoMod, domainMod] = await Promise.all([
     importOptional<{ EpisodesService: ApiVideoModules['EpisodesService'] }>(
       '../application/episodes.service',
     ),
@@ -866,8 +862,10 @@ export async function loadApiVideoModules(): Promise<ApiVideoModules> {
     ),
     importOptional<{
       DrizzleEpisodeRepository: ApiVideoModules['DrizzleEpisodeRepository'];
-      DrizzleProductionSettingsRepository: ApiVideoModules['DrizzleProductionSettingsRepository'];
     }>('../infrastructure/db/drizzle-episode.repository'),
+    importOptional<{
+      DrizzleProductionSettingsRepository: ApiVideoModules['DrizzleProductionSettingsRepository'];
+    }>('../infrastructure/db/drizzle-production-settings.repository'),
     importOptional<{
       EpisodeConflictError: ApiVideoModules['EpisodeConflictError'];
       EpisodeNotFoundError: ApiVideoModules['EpisodeNotFoundError'];
@@ -878,7 +876,7 @@ export async function loadApiVideoModules(): Promise<ApiVideoModules> {
     EpisodesService: serviceMod.EpisodesService,
     ProductionSettingsService: settingsMod.ProductionSettingsService,
     DrizzleEpisodeRepository: repoMod.DrizzleEpisodeRepository,
-    DrizzleProductionSettingsRepository: repoMod.DrizzleProductionSettingsRepository,
+    DrizzleProductionSettingsRepository: settingsRepoMod.DrizzleProductionSettingsRepository,
     EpisodeConflictError: domainMod.EpisodeConflictError,
     EpisodeNotFoundError: domainMod.EpisodeNotFoundError,
     EpisodeValidationError: domainMod.EpisodeValidationError,

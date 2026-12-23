@@ -487,17 +487,19 @@ test.describe('Video UI quality oracles', () => {
       });
       try {
         const label = `Video page toast @ ${viewport.width}px`;
+        // Save sends changes only, so each viewport needs a value the server does not hold yet.
+        const cap = viewport === VIEWPORTS.desktop1440 ? '4' : '5';
 
-        // 1. Trigger a real Production settings save -> page toast `Episodes in production set to 4`
+        // 1. Trigger a real Production settings save -> page toast `Episodes in production set to <cap>`
         await openSettingsPage(opened.page);
         const capInput = byUi(opened.page, UI.episodesInProductionInput);
         await expect(capInput).toBeVisible();
-        await capInput.fill('4');
+        await capInput.fill(cap);
         await byUi(opened.page, UI.saveSettingsButton).click();
         await expect(
           opened.page
             .getByTestId(TID.toastItem)
-            .filter({ hasText: 'Episodes in production set to 4' }),
+            .filter({ hasText: `Episodes in production set to ${cap}` }),
         ).toBeVisible();
         await expectToastsTopLeft(opened.page, `${label} :: /settings`);
 
@@ -708,7 +710,7 @@ test.describe('Video UI quality oracles', () => {
     try {
       await openSettingsPage(desktop.page);
       await expectDocumentTitleAndNo404s(desktop.page, '/settings', {
-        expectedTitle: /Production settings — All-in-One Studio/,
+        expectedTitle: /^Settings — All-in-One Studio/,
       });
       await expectFocusNotObscured(desktop.page, '1440px /settings');
 

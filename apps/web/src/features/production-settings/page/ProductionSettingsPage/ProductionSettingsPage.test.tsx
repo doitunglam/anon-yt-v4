@@ -1,3 +1,4 @@
+import type { UpdateProductionSettingsInput } from '@aio/contract';
 import { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,20 +8,29 @@ import { TID, UI } from '../../../../shared/ui';
 import { renderWithProviders } from '../../../../test/render';
 import { ProductionSettingsPage } from './ProductionSettingsPage';
 
+const ROUNDS = {
+  seriesPlanReviewRounds: 3,
+  playbookMoveReviewRounds: 3,
+  episodeReviewRounds: 3,
+};
+
 function makeSettingsClient(options: {
   getSettings?: () => Promise<{ episodesInProduction: number }>;
-  updateSettings?: (input: {
-    episodesInProduction: number;
-  }) => Promise<{ episodesInProduction: number }>;
+  updateSettings?: (input: UpdateProductionSettingsInput) => Promise<object>;
 }) {
-  const getSettings = vi.fn(options.getSettings ?? (async () => ({ episodesInProduction: 1 })));
+  const stored = options.getSettings ?? (async () => ({ episodesInProduction: 1 }));
+  const getSettings = vi.fn(async () => ({ ...ROUNDS, ...(await stored()) }));
   const updateSettings = vi.fn(
-    options.updateSettings ?? (async (input: { episodesInProduction: number }) => input),
+    options.updateSettings ?? (async (input: UpdateProductionSettingsInput) => input),
   );
   const client = {
     production: {
       getSettings,
-      updateSettings: (input: { episodesInProduction: number }) => updateSettings(input),
+      updateSettings: async (input: UpdateProductionSettingsInput) => ({
+        episodesInProduction: 1,
+        ...ROUNDS,
+        ...(await updateSettings(input)),
+      }),
     },
   } as unknown as ApiClient;
   return { client, getSettings, updateSettings };
@@ -37,7 +47,7 @@ describe('ProductionSettingsPage', () => {
     const { client, updateSettings } = makeSettingsClient({
       getSettings: async () => ({ episodesInProduction: storedCap }),
       updateSettings: async (input) => {
-        storedCap = input.episodesInProduction;
+        storedCap = input.episodesInProduction!;
         return { episodesInProduction: storedCap };
       },
     });
@@ -179,6 +189,58 @@ describe('ProductionSettingsPage', () => {
     await queryClient.invalidateQueries();
     await waitFor(() => expect(input).toHaveValue('5'));
     expect(input).toHaveValue('5');
+  });
+
+  it('[REQ-video-ui-009.S4] sends only the changed values and names what was saved', async () => {
+    const user = userEvent.setup();
+    const stored = { episodesInProduction: 1, ...ROUNDS };
+    const { client, updateSettings } = makeSettingsClient({
+      getSettings: async () => ({ ...stored }),
+      updateSettings: async (input) => ({ ...Object.assign(stored, input) }),
+    });
+    renderWithProviders(<ProductionSettingsPage />, { client });
+
+    const field = (name: string) => screen.getByRole('textbox', { name });
+    await screen.findByRole('textbox', { name: UI.episodeReviewRoundsInput.name });
+    expect(
+      screen.getByRole(UI.productionSettingsSection.role, {
+        name: UI.productionSettingsSection.name,
+      }),
+    ).toContainElement(field(UI.episodeReviewRoundsInput.name));
+    for (const { name } of [
+      UI.seriesPlanReviewRoundsInput,
+      UI.playbookMoveReviewRoundsInput,
+      UI.episodeReviewRoundsInput,
+    ]) {
+      expect(field(name)).toHaveValue('3');
+    }
+    const save = screen.getByRole(UI.saveSettingsButton.role, {
+      name: UI.saveSettingsButton.name,
+    });
+    expect(save).toBeDisabled();
+
+    await user.clear(field(UI.playbookMoveReviewRoundsInput.name));
+    await user.type(field(UI.playbookMoveReviewRoundsInput.name), '6');
+    await user.click(save);
+    expect(field(UI.playbookMoveReviewRoundsInput.name)).toHaveAttribute('aria-invalid', 'true');
+    expect(updateSettings).not.toHaveBeenCalled();
+
+    await user.clear(field(UI.playbookMoveReviewRoundsInput.name));
+    await user.type(field(UI.playbookMoveReviewRoundsInput.name), '5');
+    await user.clear(field(UI.episodeReviewRoundsInput.name));
+    await user.type(field(UI.episodeReviewRoundsInput.name), '1');
+    await user.click(save);
+
+    expect(
+      await screen.findByText(
+        'Playbook move review rounds set to 5, Episode review rounds set to 1',
+      ),
+    ).toBeInTheDocument();
+    expect(updateSettings).toHaveBeenCalledWith({
+      playbookMoveReviewRounds: 5,
+      episodeReviewRounds: 1,
+    });
+    await waitFor(() => expect(save).toBeDisabled());
   });
 
   it('[REQ-video-ui-010.S3] opens About production settings on click/Enter only and restores focus on Escape', async () => {
