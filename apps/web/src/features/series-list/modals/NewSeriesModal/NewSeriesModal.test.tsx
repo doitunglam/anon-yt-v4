@@ -55,4 +55,29 @@ describe('NewSeriesModal', () => {
     view.rerender(subject(true));
     expect(field('New series', TITLE_INPUT)).toHaveValue('');
   });
+
+  it('starts with the default episode count, also one that arrives later, and keeps a typed one', async () => {
+    const user = userEvent.setup();
+    const modal = (count?: number) => (
+      <NewSeriesModal
+        opened
+        channelId="ch_1"
+        onClose={noop}
+        createSeries={never}
+        onCreated={noop}
+        defaultEpisodeCount={count}
+      />
+    );
+    const view = renderWithProviders(modal());
+    const input = () => field('New series', { role: 'textbox', name: 'Episode count' });
+    expect(input()).toHaveValue('5');
+
+    view.rerender(modal(8));
+    expect(input()).toHaveValue('8');
+
+    await user.clear(input());
+    await user.type(input(), '3');
+    view.rerender(modal(12));
+    expect(input()).toHaveValue('3');
+  });
 });

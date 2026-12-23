@@ -15,6 +15,7 @@ export {
   type AssistantStreamPort,
 } from './assistant-stream';
 export { useChannelCache } from './useChannelCache';
+export { useNewItemDefaults } from './useNewItemDefaults';
 /**
  * The error the API client throws for a refusal (`{ code, status, message }` from the server), so
  * code outside `shared/api` can recognise it, and fixtures can build the real shape, without

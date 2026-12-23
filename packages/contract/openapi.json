@@ -16264,6 +16264,94 @@
         }
       }
     },
+    "/settings/new-item-defaults": {
+      "get": {
+        "operationId": "newItemDefaults.get",
+        "summary": "Get what new channels and series start with",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "language": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "episodesPerSeries": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 20
+                    }
+                  },
+                  "required": [
+                    "language",
+                    "episodesPerSeries"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "newItemDefaults.update",
+        "summary": "Update the sent defaults for new channels and series",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "episodesPerSeries": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "language": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "episodesPerSeries": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 20
+                    }
+                  },
+                  "required": [
+                    "language",
+                    "episodesPerSeries"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/assistant/threads/{threadId}": {
       "get": {
         "operationId": "assistant.getThread",

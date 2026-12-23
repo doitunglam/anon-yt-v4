@@ -41,7 +41,9 @@ import type {
   EpisodeCompositionProps,
   EpisodeDetail,
   EpisodeStepId,
+  NewItemDefaults,
   ProductionSettings,
+  UpdateNewItemDefaultsInput,
   UpdateProductionSettingsInput,
 } from '@aio/contract';
 
@@ -285,14 +287,30 @@ export interface PlaybookRepository {
     versionId: string,
     intent: { runId: string; traceId: string; notes?: string; startInput: PlaybookMoveStartInput },
     now: Date,
-  ): Promise<{ move: PlaybookMove; version: PlaybookMoveVersion; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }>;
+  ): Promise<{
+    move: PlaybookMove;
+    version: PlaybookMoveVersion;
+    startInput: PlaybookMoveStartInput;
+    queuedEvent: { runId: string; seq: 1; type: 'queued' };
+  }>;
 
   /** Creates v(n+1) and builds: locks parent move; asserts no version building; inserts v(n+1) building + run + seq-1 queued event with startInput. */
   beginReviseMove(
     moveId: string,
-    intent: { versionId: string; runId: string; traceId: string; notes: string; startInput: PlaybookMoveStartInput },
+    intent: {
+      versionId: string;
+      runId: string;
+      traceId: string;
+      notes: string;
+      startInput: PlaybookMoveStartInput;
+    },
     now: Date,
-  ): Promise<{ move: PlaybookMove; version: PlaybookMoveVersion; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }>;
+  ): Promise<{
+    move: PlaybookMove;
+    version: PlaybookMoveVersion;
+    startInput: PlaybookMoveStartInput;
+    queuedEvent: { runId: string; seq: 1; type: 'queued' };
+  }>;
 
   /** Approves a ready version: locks version; asserts proposed + ready + reviewRun.passed; if activeRunId set, asserts run awaiting_approval and sets building (approving); else sets approved directly. */
   approveVersion(
@@ -305,14 +323,24 @@ export interface PlaybookRepository {
     versionId: string,
     intent: { note?: string },
     now: Date,
-  ): Promise<{ version: PlaybookMoveVersion; cancelledEvent: { runId: string; seq: number; type: 'cancelled' } | null }>;
+  ): Promise<{
+    version: PlaybookMoveVersion;
+    cancelledEvent: { runId: string; seq: number; type: 'cancelled' } | null;
+  }>;
 
   /** Retries a transient failure: locks version; asserts proposed + task failure (not checklist-exhausted); increments retryCount, inherits startInput in seq-1 queued event, sets building. */
   beginRetryMoveBuild(
     versionId: string,
     intent: { runId: string; traceId: string; startInput: PlaybookMoveStartInput },
     now: Date,
-  ): Promise<{ version: PlaybookMoveVersion; failedTask: string; threadId: string; retryCount: number; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }>;
+  ): Promise<{
+    version: PlaybookMoveVersion;
+    failedTask: string;
+    threadId: string;
+    retryCount: number;
+    startInput: PlaybookMoveStartInput;
+    queuedEvent: { runId: string; seq: 1; type: 'queued' };
+  }>;
 
   /** Enqueue failed: compare-and-set on active_run_id = runId and building: marks run failed + terminal failed event, version failed. */
   failQueuedRun(
@@ -324,11 +352,7 @@ export interface PlaybookRepository {
   ): Promise<{ runId: string; seq: number; type: 'failed' } | null>;
 
   /** Revert approve: compare-and-set on active_run_id = runId and building: restores build_status = 'ready'. */
-  revertApprove(
-    versionId: string,
-    runId: string,
-    now: Date,
-  ): Promise<void>;
+  revertApprove(versionId: string, runId: string, now: Date): Promise<void>;
 
   /** Records a cut use: locks target version FOR SHARE; asserts not rejected and validates variant/slots/anchors; inserts playbook_move_uses. */
   createMoveUse(use: PlaybookMoveUse): Promise<void>;
@@ -344,6 +368,12 @@ export interface PlaybookJobQueue {
 export interface EpisodeJobQueue {
   /** Enqueues `episode:admit` (deterministic jobId so a repeat enqueue is one job). */
   enqueueEpisodeAdmit(payload?: { traceId?: string }): Promise<void>;
+}
+
+export interface NewItemDefaultsRepository {
+  get(): Promise<NewItemDefaults>;
+  /** Writes only the sent values in one statement, so concurrent writers keep each other's. */
+  update(input: UpdateNewItemDefaultsInput, now: Date): Promise<NewItemDefaults>;
 }
 
 export interface ProductionSettingsRepository {
@@ -459,6 +489,7 @@ export const JOB_QUEUE = Symbol('JOB_QUEUE');
 export const SERIES_JOB_QUEUE = Symbol('SERIES_JOB_QUEUE');
 export const PLAYBOOK_JOB_QUEUE = Symbol('PLAYBOOK_JOB_QUEUE');
 export const EPISODE_REPOSITORY = Symbol('EPISODE_REPOSITORY');
+export const NEW_ITEM_DEFAULTS_REPOSITORY = Symbol('NEW_ITEM_DEFAULTS_REPOSITORY');
 export const PRODUCTION_SETTINGS_REPOSITORY = Symbol('PRODUCTION_SETTINGS_REPOSITORY');
 export const EPISODE_JOB_QUEUE = Symbol('EPISODE_JOB_QUEUE');
 export const EVENT_BUS = Symbol('EVENT_BUS');

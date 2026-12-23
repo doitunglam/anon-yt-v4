@@ -1,3 +1,8 @@
+import {
+  NEW_ITEM_DEFAULTS,
+  type NewItemDefaults,
+  type UpdateNewItemDefaultsInput,
+} from '@aio/contract';
 import { vi } from 'vitest';
 import type {
   AgentEvent,
@@ -694,6 +699,7 @@ export function createMockApiClient(
     ) => Promise<AsyncIterable<AgentEvent>>;
     jobsApprove?: (input: ApproveJobInput) => Promise<OkOutput>;
     jobsCancel?: (input: CancelJobInput) => Promise<OkOutput>;
+    newItemDefaultsGet?: () => Promise<NewItemDefaults>;
     channelsList?: () => Promise<ChannelSummary[]>;
     channelsListPresets?: () => Promise<ListPresetsOutput>;
     channelsCreate?: (input: CreateChannelInput) => Promise<ChannelDetail>;
@@ -1030,6 +1036,10 @@ export function createMockApiClient(
       events: jobsEvents,
       approve: jobsApprove,
       cancel: jobsCancel,
+    },
+    newItemDefaults: {
+      get: overrides.newItemDefaultsGet ?? (async () => ({ ...NEW_ITEM_DEFAULTS })),
+      update: async (input: UpdateNewItemDefaultsInput) => ({ ...NEW_ITEM_DEFAULTS, ...input }),
     },
     channels: {
       list: channelsList,

@@ -155,3 +155,25 @@ describe('Series list page', () => {
     expect(api.spies.seriesCreate).not.toHaveBeenCalled();
   });
 });
+
+describe('Series list New series defaults', () => {
+  it.each([
+    ['the stored count', async () => ({ language: 'French', episodesPerSeries: 8 }), '8'],
+    [
+      '5 when the settings cannot be loaded',
+      async () => {
+        throw new Error('offline');
+      },
+      '5',
+    ],
+  ])('opens the New series window with %s', async (_name, newItemDefaultsGet, count) => {
+    const user = userEvent.setup();
+    mount({ seriesList: async () => [], newItemDefaultsGet });
+
+    await user.click((await screen.findAllByRole('button', { name: /New series/ }))[0]!);
+
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Episode count' })).toHaveValue(count),
+    );
+  });
+});

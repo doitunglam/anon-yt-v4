@@ -2,6 +2,7 @@ import { Alert, Button, Skeleton, Stack, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useApi } from '../../../../shared/api';
 import { TID, UI } from '../../../../shared/ui';
+import { NewItemDefaultsSection } from '../../components/NewItemDefaultsSection';
 import { ProductionSection } from '../../components/ProductionSection';
 
 /** The owner's settings, one titled section per area. */
@@ -26,6 +27,7 @@ export function ProductionSettingsPage() {
       ) : (
         <ProductionSection stored={settingsQuery.data} />
       )}
+      {!settingsQuery.isPending && <NewItemDefaultsSection />}
     </Stack>
   );
 }

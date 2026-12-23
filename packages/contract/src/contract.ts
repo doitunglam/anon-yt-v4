@@ -61,6 +61,10 @@ import {
   UpdateProductionSettingsInputSchema,
 } from './episode-schemas.js';
 import {
+  NewItemDefaultsSchema,
+  UpdateNewItemDefaultsInputSchema,
+} from './new-item-defaults-schemas.js';
+import {
   ApproveMoveVersionInputSchema,
   ApproveMoveVersionOutputSchema,
   BuildMoveVersionInputSchema,
@@ -526,6 +530,23 @@ export const contract = {
       })
       .input(UpdateProductionSettingsInputSchema)
       .output(ProductionSettingsSchema),
+  },
+  newItemDefaults: {
+    get: oc
+      .route({
+        method: 'GET',
+        path: '/settings/new-item-defaults',
+        summary: 'Get what new channels and series start with',
+      })
+      .output(NewItemDefaultsSchema),
+    update: oc
+      .route({
+        method: 'PUT',
+        path: '/settings/new-item-defaults',
+        summary: 'Update the sent defaults for new channels and series',
+      })
+      .input(UpdateNewItemDefaultsInputSchema)
+      .output(NewItemDefaultsSchema),
   },
   assistant: {
     getThread: oc

@@ -13,5 +13,6 @@
   "0010_video_tables.sql": "481efc6e702ea709db5e87b0e358e74fe9c0b2a81591097520b47728e26e5f75",
   "0012_runs_episode_id.sql": "3e37c97857c0f10516e857c4caa26f2f7086b3a64664de42afb9912e16e59e96",
   "0013_ai_support_tables.sql": "ae12c97c6eb0836a819b3ce64b123389987f729412d80e95f721c4d9544c6a35",
-  "0014_review_rounds.sql": "dba4c5a3fd94e5eb4582248c3e7c41c9b28182ddcb4b38b1843a19e94cc1ad04"
+  "0014_review_rounds.sql": "dba4c5a3fd94e5eb4582248c3e7c41c9b28182ddcb4b38b1843a19e94cc1ad04",
+  "0015_new_item_defaults.sql": "2d84caf176a4c70bc21c285f5d5c7e656edce58d32ffa75803338ab76f11b715"
 }

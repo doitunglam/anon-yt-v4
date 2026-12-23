@@ -3,11 +3,11 @@ import { Button, Group, Input, SimpleGrid, Stack, Text, Textarea, TextInput } fr
 import { isNotEmpty, useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { ChartLineIcon, FlaskIcon, type Icon as PhosphorIcon } from '@phosphor-icons/react';
-import type { NicheId } from '@aio/contract';
+import { NEW_ITEM_DEFAULTS, type NicheId } from '@aio/contract';
 import { ClickableCard, LanguageSelect } from '../../../../shared/ui';
 import { EditorModal, EditorModalFooter } from '../../../../shared/ui';
 import { UI } from '../../../../shared/ui';
-import { useActionToast } from '../../../../shared/ui';
+import { useActionToast, useFormDefault } from '../../../../shared/ui';
 import classes from './NewChannelModal.module.css';
 
 /** The two niches the creation drawer offers (`REQ-channel-037` M3, `studio-desk.html`). */
@@ -48,6 +48,8 @@ interface NewChannelValues {
 
 export interface NewChannelModalProps {
   opened: boolean;
+  /** The language the window starts with. */
+  defaultLanguage?: string;
   onClose: () => void;
   /** Sends one `channels.create`; the caller owns the API client and list query. */
   createChannel: (form: NormalizedCreateForm, requestId: string) => Promise<{ id: string }>;
@@ -82,21 +84,25 @@ export function NewChannelModal({
   createChannel,
   onCreated,
   onFailed,
+  defaultLanguage = NEW_ITEM_DEFAULTS.language,
 }: NewChannelModalProps): ReactNode {
   const { runWithToast } = useActionToast();
 
+  const initialValues: NewChannelValues = {
+    name: '',
+    niche: 'finance',
+    language: defaultLanguage,
+    description: '',
+  };
   const form = useForm<NewChannelValues>({
     mode: 'uncontrolled',
-    initialValues: {
-      name: '',
-      niche: 'finance',
-      language: 'English',
-      description: '',
-    },
+    initialValues,
     validate: {
       name: isNotEmpty('Name is required'),
     },
   });
+
+  useFormDefault(form, initialValues, 'language');
 
   const name = form.useWatchValue('name');
   const selectedNiche = form.useWatchValue('niche');
@@ -109,7 +115,7 @@ export function NewChannelModal({
     return {
       name: values.name.trim(),
       niche: values.niche,
-      language: values.language.trim() || 'English',
+      language: values.language.trim() || defaultLanguage,
       description: values.description.trim(),
     };
   }

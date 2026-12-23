@@ -8,6 +8,7 @@ import { AssistantService } from './application/assistant.service.js';
 import { ChannelsService } from './application/channels.service.js';
 import { EpisodesService } from './application/episodes.service.js';
 import { JobsService } from './application/jobs.service.js';
+import { NewItemDefaultsService } from './application/new-item-defaults.service.js';
 import { PlaybookService } from './application/playbook.service.js';
 import { ProductionSettingsService } from './application/production-settings.service.js';
 import { SeriesService } from './application/series.service.js';
@@ -20,6 +21,7 @@ import {
   EVENT_BUS,
   ID_GENERATOR,
   JOB_QUEUE,
+  NEW_ITEM_DEFAULTS_REPOSITORY,
   PLAYBOOK_JOB_QUEUE,
   PLAYBOOK_REPOSITORY,
   PRODUCTION_SETTINGS_REPOSITORY,
@@ -35,6 +37,7 @@ import {
   type EventBus,
   type IdGenerator,
   type JobQueue,
+  type NewItemDefaultsRepository,
   type PlaybookJobQueue,
   type PlaybookRepository,
   type RunRepository,
@@ -56,12 +59,14 @@ import {
 import { DrizzleChannelRepository } from './infrastructure/db/drizzle-channel.repository.js';
 import { DrizzleEpisodeRepository } from './infrastructure/db/drizzle-episode.repository.js';
 import { DrizzleProductionSettingsRepository } from './infrastructure/db/drizzle-production-settings.repository.js';
+import { DrizzleNewItemDefaultsRepository } from './infrastructure/db/drizzle-new-item-defaults.repository.js';
 import { DrizzlePlaybookRepository } from './infrastructure/db/drizzle-playbook.repository.js';
 import { DrizzleRunRepository } from './infrastructure/db/drizzle-run.repository.js';
 import { DrizzleSeriesRepository } from './infrastructure/db/drizzle-series.repository.js';
 import { BullMqJobQueue } from './infrastructure/queue/bullmq-job.queue.js';
 import { RedisEventBus } from './infrastructure/redis/redis-event-bus.js';
 import { CryptoIdGenerator, SystemClock } from './infrastructure/system.js';
+import { NewItemDefaultsController } from './interface/new-item-defaults.controller.js';
 import { AssistantToolsController } from './interface/assistant-tools.controller.js';
 import { AssistantController } from './interface/assistant.controller.js';
 import { ChannelsController } from './interface/channels.controller.js';
@@ -80,6 +85,7 @@ import {
   CHANNELS_SERVICE,
   DB_CONNECTION,
   EPISODES_SERVICE,
+  NEW_ITEM_DEFAULTS_SERVICE,
   PRODUCTION_SETTINGS_SERVICE,
   JOBS_SERVICE,
   PLAYBOOK_SERVICE,
@@ -109,6 +115,7 @@ import {
     SeriesController,
     PlaybookController,
     EpisodesController,
+    NewItemDefaultsController,
     ProductionController,
     AssistantController,
     AssistantToolsController,
@@ -152,6 +159,17 @@ import {
       provide: PRODUCTION_SETTINGS_REPOSITORY,
       inject: [DB_CONNECTION],
       useFactory: (conn: DbConnection) => new DrizzleProductionSettingsRepository(conn.db),
+    },
+    {
+      provide: NEW_ITEM_DEFAULTS_REPOSITORY,
+      inject: [DB_CONNECTION],
+      useFactory: (conn: DbConnection) => new DrizzleNewItemDefaultsRepository(conn.db),
+    },
+    {
+      provide: NEW_ITEM_DEFAULTS_SERVICE,
+      inject: [NEW_ITEM_DEFAULTS_REPOSITORY, CLOCK],
+      useFactory: (newItemDefaultsRepository: NewItemDefaultsRepository, clock: Clock) =>
+        new NewItemDefaultsService({ newItemDefaultsRepository, clock }),
     },
     {
       provide: JOB_QUEUE,
@@ -297,15 +315,24 @@ import {
     },
     {
       provide: CHANNELS_SERVICE,
-      inject: [CHANNEL_REPOSITORY, SERIES_REPOSITORY, ID_GENERATOR, CLOCK, DB_CONNECTION],
+      inject: [
+        CHANNEL_REPOSITORY,
+        SERIES_REPOSITORY,
+        ID_GENERATOR,
+        CLOCK,
+        DB_CONNECTION,
+        NEW_ITEM_DEFAULTS_REPOSITORY,
+      ],
       useFactory: (
         channelRepository: ChannelRepository,
         seriesRepository: SeriesRepository,
         idGenerator: EntityIdGenerator,
         clock: Clock,
         conn: DbConnection,
+        newItemDefaultsRepository: NewItemDefaultsRepository,
       ) =>
         new ChannelsService({
+          newItemDefaultsRepository,
           channelRepository,
           seriesRepository,
           openProposalCounter: new DrizzleOpenProposalCounter(conn.db),
@@ -323,6 +350,7 @@ import {
         EVENT_BUS,
         ID_GENERATOR,
         CLOCK,
+        NEW_ITEM_DEFAULTS_REPOSITORY,
       ],
       useFactory: (
         seriesRepository: SeriesRepository,
@@ -332,8 +360,10 @@ import {
         eventBus: EventBus,
         idGenerator: IdGenerator & EntityIdGenerator,
         clock: Clock,
+        newItemDefaultsRepository: NewItemDefaultsRepository,
       ) =>
         new SeriesService({
+          newItemDefaultsRepository,
           seriesRepository,
           channelRepository,
           runRepository,

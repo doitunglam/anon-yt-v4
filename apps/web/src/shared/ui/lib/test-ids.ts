@@ -359,6 +359,10 @@ export const UI = {
   playbookMoveReviewRoundsInput: { role: 'textbox', name: 'Playbook move review rounds (1–5)' },
   episodeReviewRoundsInput: { role: 'textbox', name: 'Episode review rounds (1–5)' },
   saveSettingsButton: { role: 'button', name: 'Save' },
+  newItemDefaultsSection: { role: 'region', name: 'New channels and series' },
+  defaultLanguageInput: { role: 'combobox', name: 'Language' },
+  episodesPerSeriesInput: { role: 'textbox', name: 'Episodes per series' },
+  saveDefaultsButton: { role: 'button', name: 'Save defaults' },
   episodeRowLink: (episodeTitle: string) => ({ role: 'link', name: episodeTitle }) as const,
   produceEpisodeRow: { role: 'button', name: 'Produce' },
   episodeDetailHeading: (episodeTitle: string) =>

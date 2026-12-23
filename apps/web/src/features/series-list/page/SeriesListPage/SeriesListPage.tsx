@@ -4,7 +4,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { PlusIcon } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateSeriesInput, SeriesDetail } from '@aio/contract';
-import { useApi } from '../../../../shared/api';
+import { useApi, useNewItemDefaults } from '../../../../shared/api';
 import {
   EntityCardGrid,
   EntityListEmpty,
@@ -43,6 +43,7 @@ function errorMessage(error: unknown): string {
 export function SeriesListPage({ channelId, onSelectSeries }: SeriesListPageProps): ReactNode {
   const { client, orpc } = useApi();
   const queryClient = useQueryClient();
+  const { episodesPerSeries } = useNewItemDefaults();
   const { runWithToast } = useActionToast();
   const [dialogOpened, dialog] = useDisclosure(false);
 
@@ -127,6 +128,7 @@ export function SeriesListPage({ channelId, onSelectSeries }: SeriesListPageProp
         channelId={channelId}
         onClose={dialog.close}
         createSeries={handleCreate}
+        defaultEpisodeCount={episodesPerSeries}
         onCreated={(created) => {
           onSelectSeries?.(created.id);
         }}

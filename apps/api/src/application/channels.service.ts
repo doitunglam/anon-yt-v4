@@ -1,3 +1,4 @@
+import { NEW_ITEM_DEFAULTS } from '@aio/contract';
 import type {
   ChannelActivitySummary,
   ChannelDetail,
@@ -38,6 +39,7 @@ import type {
   EntityIdGenerator,
   OpenProposalCounter,
   OutputPlanIntent,
+  NewItemDefaultsRepository,
   SeriesRepository,
 } from '../domain/ports.js';
 import {
@@ -55,6 +57,8 @@ export interface ChannelsServiceDeps {
    * channel summary simply reports no open proposals.
    */
   openProposalCounter?: OpenProposalCounter;
+  /** The owner's defaults for a new channel; a double that leaves it out gets the built-in ones. */
+  newItemDefaultsRepository?: NewItemDefaultsRepository;
   idGenerator: EntityIdGenerator;
   clock: Clock;
 }
@@ -161,7 +165,9 @@ export class ChannelsService {
     }
 
     const description = validateLeanDescription(input.description ?? '');
-    const language = (input.language ?? 'English').trim() || 'English';
+    const language =
+      input.language?.trim() ||
+      ((await this.deps.newItemDefaultsRepository?.get()) ?? NEW_ITEM_DEFAULTS).language;
     const now = this.deps.clock.now();
     const channelId = this.deps.idGenerator.nextId();
     const outputPlan = presetPlanForNiche(input.niche, () => this.deps.idGenerator.nextId());
@@ -202,7 +208,8 @@ export class ChannelsService {
         storedPayload.name === name &&
         storedPayload.niche === input.niche &&
         storedPayload.description === description &&
-        storedPayload.language === language;
+        // A repeat that names no language matches, even if the default changed in between.
+        (!input.language?.trim() || storedPayload.language === language);
       if (!samePayload) throw new ChannelRequestConflictError(error.requestId);
       return this.detailOf(existing);
     }

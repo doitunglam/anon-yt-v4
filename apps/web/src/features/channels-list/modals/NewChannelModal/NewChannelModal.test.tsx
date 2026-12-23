@@ -90,4 +90,27 @@ describe('NewChannelModal', () => {
     expect(create.parentElement).toBe(actionParent);
     expect(actionParent?.className).not.toMatch(/footer/);
   });
+
+  it('starts with the default language, also one that arrives later, without making a draft', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const modal = (language?: string) => (
+      <NewChannelModal
+        opened
+        onClose={onClose}
+        createChannel={never}
+        onCreated={never}
+        onFailed={never}
+        defaultLanguage={language}
+      />
+    );
+    const view = renderWithProviders(modal());
+    const input = () => field('New channel', UI.channelLanguageInput);
+    expect(input()).toHaveValue('English');
+
+    view.rerender(modal('French'));
+    expect(input()).toHaveValue('French');
+    await user.click(editor('New channel').getByRole('button', { name: 'Shell close' }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });
