@@ -9,10 +9,20 @@ const JOB_KIND_TITLES: Record<Exclude<NonNullable<Job['kind']>, 'job'>, string> 
 /**
  * What a run is called on screen (`RULE-human-titles`). A run the owner started is named by its
  * prompt. A production run's prompt is an internal key (`series-plan:<uuid>`), so it is named by the
- * work it does. The run id is never a title.
+ * work it does and, when known, what it works on. The run id is never a title.
  */
-export function jobTitle(job: Pick<Job, 'kind' | 'prompt'>): string {
-  if (job.kind && job.kind !== 'job') return JOB_KIND_TITLES[job.kind];
+export function jobTitle(
+  job: Pick<Job, 'kind' | 'prompt' | 'seriesTitle' | 'episodeTitle' | 'moveName'>,
+): string {
+  if (job.kind && job.kind !== 'job') {
+    const subject = {
+      series_plan: job.seriesTitle,
+      'playbook-move': job.moveName,
+      episode: job.episodeTitle,
+    }[job.kind];
+    const title = JOB_KIND_TITLES[job.kind];
+    return subject ? `${title}: ${subject}` : title;
+  }
   return job.prompt?.trim() || 'Job';
 }
 

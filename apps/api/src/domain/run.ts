@@ -1,5 +1,16 @@
 import type { AgentEvent, JobKind, JobStatus } from '@aio/contract';
 
+/** What a run works on, as the repository reads it beside the run. `null`: none, or deleted. */
+export interface RunSubject {
+  /** The series and channel of the run's series or episode. */
+  seriesId: string | null;
+  channelId: string | null;
+  channelName: string | null;
+  seriesTitle: string | null;
+  episodeTitle: string | null;
+  moveName: string | null;
+}
+
 export interface Run {
   id: string;
   kind?: JobKind;
@@ -9,6 +20,8 @@ export interface Run {
   moveId?: string | null;
   /** The Video episode an `episode` run produces (absent for every other run kind). */
   episodeId?: string | null;
+  /** Read-only: filled on reads, ignored on writes. */
+  subject?: RunSubject;
   status: JobStatus;
   prompt: string;
   createdAt: Date;
@@ -69,11 +82,7 @@ export const TERMINAL_EVENT_TYPES = new Set<AgentEvent['type']>([
   'cancelled',
 ]);
 
-export const TERMINAL_RUN_STATUSES = new Set<JobStatus>([
-  'completed',
-  'failed',
-  'cancelled',
-]);
+export const TERMINAL_RUN_STATUSES = new Set<JobStatus>(['completed', 'failed', 'cancelled']);
 
 export function isTerminalEvent(event: AgentEvent): boolean {
   return TERMINAL_EVENT_TYPES.has(event.type);

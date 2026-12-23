@@ -23,6 +23,11 @@ export const JobSchema = z.object({
   channelId: z.string().min(1).nullable().optional(),
   moveId: z.string().min(1).nullable().optional(),
   episodeId: z.string().min(1).nullable().optional(),
+  /** Names of what the run works on: absent where the kind has none, `null` once deleted. */
+  channelName: z.string().nullable().optional(),
+  seriesTitle: z.string().nullable().optional(),
+  episodeTitle: z.string().nullable().optional(),
+  moveName: z.string().nullable().optional(),
   status: JobStatusSchema,
   prompt: z.string().optional(),
   createdAt: z.string(),

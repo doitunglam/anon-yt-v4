@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentEvent } from '@aio/agent-events';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { JobsService } from '../../application/jobs.service.js';
 import { SeriesService } from '../../application/series.service.js';
 import type { EventBus } from '../../domain/ports.js';
@@ -79,6 +79,39 @@ describe('Run event streams', () => {
       } finally {
         await stream.return(undefined);
       }
+    }
+  });
+});
+
+describe('Run list', () => {
+  it('reads the names of every run in one query', async () => {
+    const channelId = randomUUID();
+    await database.pool.query(
+      `INSERT INTO channels (id, name, niche) VALUES ($1, 'Listed channel', 'finance')`,
+      [channelId],
+    );
+    for (const title of ['First', 'Second']) {
+      const seriesId = randomUUID();
+      await database.pool.query(`INSERT INTO series (id, channel_id, title) VALUES ($1, $2, $3)`, [
+        seriesId,
+        channelId,
+        title,
+      ]);
+      await database.pool.query(
+        `INSERT INTO runs (id, kind, series_id, status, prompt) VALUES ($1, 'series_plan', $2, 'completed', 'p')`,
+        [randomUUID(), seriesId],
+      );
+    }
+
+    const query = vi.spyOn(database.pool, 'query');
+    try {
+      const runs = await new DrizzleRunRepository(database.db).listAll();
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(runs.map((run) => run.subject?.seriesTitle)).toEqual(
+        expect.arrayContaining(['First', 'Second']),
+      );
+    } finally {
+      query.mockRestore();
     }
   });
 });

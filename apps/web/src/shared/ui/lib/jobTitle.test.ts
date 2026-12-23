@@ -12,6 +12,15 @@ describe('jobTitle', () => {
     expect(jobTitle({ kind, prompt: `${kind}:${RUN}` })).toBe(title);
   });
 
+  it.each([
+    ['series_plan', { seriesTitle: 'Money basics' }, 'Series plan: Money basics'],
+    ['playbook-move', { moveName: 'Zoom' }, 'Playbook move: Zoom'],
+    ['episode', { episodeTitle: 'Why rates rise' }, 'Episode production: Why rates rise'],
+    ['episode', { episodeTitle: null, seriesTitle: 'Money basics' }, 'Episode production'],
+  ] as const)('adds what a %s run works on when it is known', (kind, names, title) => {
+    expect(jobTitle({ kind, prompt: `${kind}:${RUN}`, ...names })).toBe(title);
+  });
+
   it('names a job the owner started by its prompt and an empty one Job', () => {
     expect(jobTitle({ kind: 'job', prompt: '  Summarise the filing ' })).toBe(
       'Summarise the filing',
