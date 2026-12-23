@@ -74,7 +74,6 @@ services:
       MEDIA_DIR: /app/.media
       LOG_LEVEL: ${LOG_LEVEL:-info}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: ${OTEL_API_SERVICE_NAME:-aio-api}
     volumes:
       - media_data:/app/.media
@@ -118,7 +117,6 @@ services:
       EPISODE_DEAD_AFTER_MS: ${EPISODE_DEAD_AFTER_MS:-600000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: ${OTEL_WORKER_SERVICE_NAME:-aio-worker}
     volumes:
       - media_data:/app/.media
