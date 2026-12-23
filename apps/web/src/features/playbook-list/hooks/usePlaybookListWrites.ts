@@ -60,7 +60,7 @@ export function usePlaybookListWrites(): PlaybookListWrites {
         {
           pending: 'Resolving scene need…',
           success: (result) => (result.outcome === 'pulled' ? 'Move matched' : 'Move created'),
-          errorPrefix: 'Scene need not resolved',
+          errorPrefix: 'Could not resolve scene need',
         },
         { quietError: () => options.errorHandledInPlace === true },
       ),

@@ -214,7 +214,7 @@ export function JobDetailPage({
         {
           pending: 'Submitting decision…',
           success: approved ? 'Job approved' : 'Job rejected',
-          errorPrefix: 'Decision failed',
+          errorPrefix: 'Could not submit decision',
         },
       );
     } catch {
@@ -292,7 +292,7 @@ export function JobDetailPage({
                   void runWithToast(() => cancelMutation.mutateAsync({ runId }), {
                     pending: 'Cancelling job…',
                     success: 'Job cancelled',
-                    errorPrefix: 'Cancel failed',
+                    errorPrefix: 'Could not cancel job',
                   }).catch(() => {});
                 }}
               >

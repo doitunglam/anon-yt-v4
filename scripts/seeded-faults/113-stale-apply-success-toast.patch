@@ -1,0 +1,17 @@
+diff --git a/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx b/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
+--- a/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
++++ b/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
+@@ -331,13 +331,6 @@ export function AssistantPanel({
+           errorPrefix: 'Could not apply proposal',
+         },
+         {
+-          resultError: (result) => {
+-            if (result.proposal.status !== 'stale') return null;
+-            const reason = result.proposal.actions
+-              .find((action) => action.status === 'refused' && action.reason?.trim())
+-              ?.reason?.trim();
+-            return reason ? `Could not apply proposal: ${reason}` : 'Could not apply proposal';
+-          },
+           onError: async (applyError) => {
+             await refreshThread().catch(() => {});
+             invalidateAssistantQueries();

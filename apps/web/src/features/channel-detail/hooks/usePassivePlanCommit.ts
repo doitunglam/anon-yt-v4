@@ -112,7 +112,7 @@ export function usePassivePlanCommit(
         batch.sent = batch.edits;
         batch.recovering = true;
         if (batchRef.current === batch) show(batch);
-        reportError(error, 'Changes not saved');
+        reportError(error, 'Could not save changes');
         await recover(batch);
         return false;
       }

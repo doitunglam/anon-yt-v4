@@ -187,7 +187,7 @@ export function useChannelDetailWrites(
         }
         return current;
       },
-      { pending: 'Saving fields…', success, errorPrefix: 'Save failed' },
+      { pending: 'Saving fields…', success, errorPrefix: 'Could not save fields' },
       // A definitions `CONFLICT` is answered in the drawer (`Load latest fields`), not by a toast.
       {
         prepare: passive.flush,
@@ -218,8 +218,8 @@ export function useChannelDetailWrites(
       },
       {
         pending: 'Restoring output…',
-        success: 'Output created',
-        errorPrefix: 'Restore failed',
+        success: 'Output restored',
+        errorPrefix: 'Could not restore output',
       },
     );
   }
@@ -231,7 +231,7 @@ export function useChannelDetailWrites(
         {
           pending: 'Deleting channel…',
           success: 'Channel deleted',
-          errorPrefix: 'Delete failed',
+          errorPrefix: 'Could not delete channel',
         },
         {
           prepare: async () => {
@@ -289,7 +289,7 @@ export function useChannelDetailWrites(
         {
           pending: 'Removing output…',
           success: 'Output deleted',
-          errorPrefix: 'Remove failed',
+          errorPrefix: 'Could not remove output',
           action,
         },
         {
@@ -327,7 +327,7 @@ export function useChannelDetailWrites(
         {
           pending: 'Adding output…',
           success: 'Output created',
-          errorPrefix: 'Add output failed',
+          errorPrefix: 'Could not add output',
         },
       );
     },
@@ -346,7 +346,7 @@ export function useChannelDetailWrites(
         {
           pending: 'Saving output…',
           success: 'Output saved',
-          errorPrefix: 'Save failed',
+          errorPrefix: 'Could not save output',
         },
       );
     },
@@ -372,7 +372,11 @@ export function useChannelDetailWrites(
               ),
             }),
           ),
-        { pending: 'Saving fields…', success: 'Fields saved', errorPrefix: 'Save failed' },
+        {
+          pending: 'Saving fields…',
+          success: 'Fields saved',
+          errorPrefix: 'Could not save fields',
+        },
         { prepare: passive.flush },
       );
       if (!result) return { saved: false, fieldErrors: {} };

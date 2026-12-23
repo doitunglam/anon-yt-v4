@@ -226,7 +226,10 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
     expect(yoloBtn.disabled).toBe(true);
 
     await waitFor(() => {
-      expect(screen.getByText(/Changed since proposed/i)).toBeTruthy();
+      expect(screen.getByRole(UI.toastRegion.role)).toHaveTextContent(
+        'Could not apply proposal: CONFLICT: Changed since proposed',
+      );
+      expect(screen.getAllByText(/Changed since proposed/i).length).toBeGreaterThanOrEqual(2);
     });
   });
 
@@ -261,7 +264,9 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
     await waitFor(() => {
       // Then: the panel shows the error, re-reads `getThread`, and renders the server's `failed`
       // turn and error message instead of leaving the pre-send idle state.
-      expect(screen.getByText('Could not queue the turn: Redis down')).toBeInTheDocument();
+      expect(
+        screen.getByText('Could not send message: Could not queue the turn: Redis down'),
+      ).toBeInTheDocument();
       // The panel re-read the thread: the server's `failed` turn is rendered, not a stale idle one.
       expect(screen.getByTestId(TID.assistantFailedBanner)).toHaveTextContent('Failed');
     });
@@ -573,9 +578,13 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
       ],
     });
     const baseServer = createFakeAssistantServer(makeBaseThread());
-    const readsBefore = () => baseServer.reads();
+    let reads = 0;
     const api = {
       ...baseServer,
+      getThread: async (input: { threadId: string }) => {
+        reads += 1;
+        return baseServer.getThread(input);
+      },
       applyProposal: async () => {
         baseServer.setThread({ proposals: [staleProposal] });
         return { proposal: staleProposal };
@@ -586,7 +595,7 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
     const applyBtn = await screen.findByRole(UI.proposalApplyButton(2).role, {
       name: UI.proposalApplyButton(2).name,
     });
-    const initialReads = readsBefore();
+    const initialReads = reads;
 
     fireEvent.click(applyBtn);
 
@@ -597,7 +606,7 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
       expect(screen.queryByTestId(TID.toastAutoCloseProgress)).toBeNull();
     });
     expect(screen.getByText('Stale')).toBeInTheDocument();
-    await waitFor(() => expect(readsBefore()).toBeGreaterThan(initialReads));
+    await waitFor(() => expect(reads).toBeGreaterThan(initialReads));
   });
 
   it('[REQ-ai-support-008.S2] a partially_applied Apply response keeps the success toast', async () => {
@@ -639,6 +648,7 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
   it('[REQ-ai-support-001.S5] thrown assistant mutation errors use Could not <verb> <object>: <reason>', async () => {
     const { AssistantPanel } = await loadWebAssistantModules();
     const appliedProposal = makeBaseProposal({
+      id: 'prop_2',
       status: 'applied',
       actions: [{ ...makeBaseProposal().actions[0]!, status: 'applied' }],
     });

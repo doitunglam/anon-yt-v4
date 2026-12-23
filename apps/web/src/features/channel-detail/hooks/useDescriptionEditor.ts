@@ -323,7 +323,7 @@ export function useDescriptionEditor(
         pending: 'Saving…',
         success: (outcome) =>
           outcome.refreshFailed ? `Saved, but refresh failed: ${outcome.reason}` : 'Channel saved',
-        errorPrefix: 'Save failed',
+        errorPrefix: 'Could not save channel',
       },
       // A channel-fields `CONFLICT` is answered in the drawer (`Load latest fields`), not a toast.
       {
