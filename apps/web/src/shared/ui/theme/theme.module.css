@@ -106,6 +106,19 @@
   color: var(--mantine-color-text);
 }
 
+/**
+ * The sidebar rows run edge to edge (`docs/ui-guide.md` §3), so the side padding lives in the row,
+ * which puts the icon under the header logo, and the focus ring is drawn inside the row where the
+ * sidebar edge cannot cut it off. Doubled to outrank Mantine's own single-class rules.
+ */
+.navLink.navLink {
+  padding-inline: var(--mantine-spacing-md);
+}
+
+.navLink.navLink:focus-visible {
+  outline-offset: calc(-0.125rem * var(--mantine-scale));
+}
+
 .navLink[data-active] {
   font-weight: 600;
   color: light-dark(var(--mantine-color-cobalt-9), var(--mantine-color-cobalt-2));
