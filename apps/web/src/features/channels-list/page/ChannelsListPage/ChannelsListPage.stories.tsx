@@ -569,8 +569,8 @@ export const CreateErrorToast = meta.story({
       const modal = within(await openNewChannelModal(canvas));
       await userEvent.type(nameInput(modal), 'Macro Watch');
       await userEvent.click(createButton(modal));
-      await waitFor(() => expect(toastRegion()).toHaveTextContent('Create failed: Network down'));
-      await expect(toastRegion()).toHaveTextContent('Create failed: Network down');
+      await waitFor(() => expect(toastRegion()).toHaveTextContent('Could not create channel: Network down'));
+      await expect(toastRegion()).toHaveTextContent('Could not create channel: Network down');
       await expect(toastRegion()).not.toHaveTextContent('Creating channel…');
       await expect(toastWithStatus(toastRegion(), 'error')).not.toBeNull();
 

@@ -64,7 +64,7 @@ function DemoToastConsumer({ action }: { action: () => Promise<string> }) {
         void runWithToast(action, {
           pending: 'Saving…',
           success: 'Saved',
-          errorPrefix: 'Save failed',
+          errorPrefix: 'Could not save changes',
         }).catch(() => {});
       }}
     >
@@ -116,7 +116,7 @@ describe('ToastProvider & useActionToast', () => {
 
     await waitFor(() => {
       const toast = toastRegion();
-      expect(toast).toHaveTextContent(/Save failed/i);
+      expect(toast).toHaveTextContent(/Could not save changes/i);
       expect(toast).toHaveTextContent(/3 sentences/i);
     });
   });
@@ -129,12 +129,12 @@ describe('ToastProvider & useActionToast', () => {
       await act(async () => {
         await Promise.resolve();
       });
-      expect(toastRegion()).toHaveTextContent('Save failed: boom');
+      expect(toastRegion()).toHaveTextContent('Could not save changes: boom');
 
       await act(async () => {
         vi.advanceTimersByTime(60_000);
       });
-      expect(queryToastRegion()).toHaveTextContent('Save failed: boom');
+      expect(queryToastRegion()).toHaveTextContent('Could not save changes: boom');
 
       fireEvent.click(
         screen.getByRole(UI.toastDismissButton.role, { name: UI.toastDismissButton.name }),
@@ -298,4 +298,74 @@ describe('ToastProvider & useActionToast', () => {
       expect(errorVisual.statusIcons).not.toContain('check');
     },
   );
+
+  it('[REQ-channel-015.S2] settles as a persistent error when resultError reports a resolved domain failure', async () => {
+    vi.useFakeTimers();
+    try {
+      let returned: { status: 'stale' | 'applied' } | undefined;
+      function OutcomeConsumer({ status }: { status: 'stale' | 'applied' }) {
+        const { runWithToast } = useActionToast();
+        return (
+          <button
+            type="button"
+            onClick={() => {
+              void runWithToast(
+                () => Promise.resolve({ status }),
+                {
+                  pending: 'Applying…',
+                  success: 'Apply finished',
+                  errorPrefix: 'Could not apply proposal',
+                },
+                {
+                  resultError: (res) =>
+                    res.status === 'stale'
+                      ? 'Could not apply proposal: Changed since proposed'
+                      : null,
+                },
+              ).then((res) => {
+                returned = res;
+              });
+            }}
+          >
+            Run
+          </button>
+        );
+      }
+
+      const { rerender } = renderWithProviders(<OutcomeConsumer status="stale" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(returned).toEqual({ status: 'stale' });
+      const item = screen.getByTestId(TID.toastItem);
+      expect(item).toHaveAttribute('data-status', 'error');
+      expect(item).toHaveTextContent('Could not apply proposal: Changed since proposed');
+      expect(progressLine()).toBeNull();
+
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(queryToastRegion()).toHaveTextContent(
+        'Could not apply proposal: Changed since proposed',
+      );
+
+      fireEvent.click(
+        screen.getByRole(UI.toastDismissButton.role, { name: UI.toastDismissButton.name }),
+      );
+      expect(queryToastRegion()).not.toBeInTheDocument();
+
+      rerender(<OutcomeConsumer status="applied" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(returned).toEqual({ status: 'applied' });
+      expect(screen.getByTestId(TID.toastItem)).toHaveAttribute('data-status', 'success');
+      expect(screen.getByTestId(TID.toastItem)).toHaveTextContent('Apply finished');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

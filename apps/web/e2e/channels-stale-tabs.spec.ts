@@ -67,7 +67,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await expectStepPauses(tabB, 'Script');
   await selectSegmentedOption(tabB, UI.salvageOptionRadio('I fix it'));
 
-  const planConflict = toastContaining(tabB, 'Changes not saved: Output plan changed elsewhere');
+  const planConflict = toastContaining(tabB, 'Could not save changes: Output plan changed elsewhere');
   await expect(planConflict).toBeVisible();
   // The page re-reads the server after a refused write: the newest plan is what it shows.
   await expectStepContinues(tabB, 'Script');
@@ -92,7 +92,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
       .filter((type) => type.step === 'script')
       .map((type) => type.approver),
   ).toEqual(['agent', 'agent', 'agent', 'agent']);
-  await dismissToast(tabB, 'Changes not saved: Output plan changed elsewhere');
+  await dismissToast(tabB, 'Could not save changes: Output plan changed elsewhere');
 
   // ---- 2. Definitions conflict: another tab relabels the channel field `Tagline` to `Motto`,
   // then tabB (still holding `Tagline` as its base) adds a new field inside Edit channel and saves.
@@ -126,7 +126,9 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
       name: UI.loadLatestFieldsButton.name,
     }),
   ).toBeVisible();
-  await expect(tabB.getByTestId(TID.toastItem).filter({ hasText: 'Save failed' })).toHaveCount(0);
+  await expect(
+    tabB.getByTestId(TID.toastItem).filter({ hasText: 'Could not save channel' }),
+  ).toHaveCount(0);
   // The page re-reads: it shows `Motto` (not `Tagline`), and the new field draft stays in the table.
   await expect
     .poll(async () =>

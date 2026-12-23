@@ -1537,7 +1537,7 @@ test('[UIC-C4] hovering a page toast still pauses its auto-close, and it closes 
   try {
     await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
 
-    // A page-level success toast without its own action: `Undo` raises `Output created` (the remove
+    // A page-level success toast without its own action: `Undo` raises `Output restored` (the remove
     // itself is the explicit write; a gate change is a passive submit and raises nothing, `D18`).
     const removeSeriesPlan = UI.removeOutputButton('Series plan');
     await session.page.getByRole(removeSeriesPlan.role, { name: removeSeriesPlan.name }).click();
@@ -1546,7 +1546,7 @@ test('[UIC-C4] hovering a page toast still pauses its auto-close, and it closes 
     await removed.getByRole(UI.toastUndoButton.role, { name: UI.toastUndoButton.name }).click();
     const success = session.page.getByTestId(TID.toastItem).last();
     await expect(success).toHaveAttribute('data-status', 'success');
-    await expect(success).toContainText('Output created');
+    await expect(success).toContainText('Output restored');
     await session.page.waitForTimeout(400);
 
     // Hover still pauses auto-close: the toast is still there well past its 5s window while hovered.
@@ -2239,9 +2239,9 @@ test('[UIC-D3] error alerts and error toasts state what failed and the server re
       await expect(errorToast).toBeVisible();
       await expect(errorToast).toHaveAttribute('data-status', 'error');
 
-      // A passive submit speaks only when it fails: one persistent `Changes not saved: <reason>`.
+      // A passive submit speaks only when it fails: one persistent `Could not save changes: <reason>`.
       const toastText = (await errorToast.innerText()).trim();
-      expect(toastText).toContain('Changes not saved');
+      expect(toastText).toContain('Could not save changes');
       expect(toastText).toContain(writeReason);
       expect(toastText).not.toMatch(/something went wrong/i);
       await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(1);

@@ -65,7 +65,7 @@ function ToastStatusDemo({ mode, inDialog = false }: ToastStatusDemoProps): Reac
       void runWithToast(() => new Promise<string>(() => {}), {
         pending: 'Saving…',
         success: 'Saved',
-        errorPrefix: 'Save failed',
+        errorPrefix: 'Could not save changes',
       }).catch(() => {});
       return;
     }
@@ -75,7 +75,7 @@ function ToastStatusDemo({ mode, inDialog = false }: ToastStatusDemoProps): Reac
       void runWithToast(async () => 'ok', {
         pending: 'Saving…',
         success: 'Saved',
-        errorPrefix: 'Save failed',
+        errorPrefix: 'Could not save changes',
       }).catch(() => {});
       return;
     }
@@ -88,7 +88,7 @@ function ToastStatusDemo({ mode, inDialog = false }: ToastStatusDemoProps): Reac
       {
         pending: 'Saving…',
         success: 'Saved',
-        errorPrefix: 'Save failed',
+        errorPrefix: 'Could not save changes',
       },
     ).catch(() => {});
   }

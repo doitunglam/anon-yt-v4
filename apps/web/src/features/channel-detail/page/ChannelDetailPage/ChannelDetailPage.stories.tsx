@@ -939,7 +939,7 @@ export const PlanConflictToast = meta.story({
     await clickSalvageGate(screen, 'I fix it');
     // The passive batch sends 250 ms after the change and answers with one persistent error toast.
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Changes not saved: Output plan changed elsewhere'),
+      expect(toastRegion()).toHaveTextContent('Could not save changes: Output plan changed elsewhere'),
     );
     await restPointer(screen.getByText('I fix it'));
   }),
@@ -950,7 +950,7 @@ export const PlanConflictToast = meta.story({
 
     await step('one persistent error toast carries the server reason', async () => {
       const region = toastRegion();
-      await expect(region).toHaveTextContent('Changes not saved: Output plan changed elsewhere');
+      await expect(region).toHaveTextContent('Could not save changes: Output plan changed elsewhere');
       await expect(toastWithStatus(region, 'error')).not.toBeNull();
       // A passive submit shows no pending and no success toast at all.
       await expect(region).not.toHaveTextContent('Output plan saved');
@@ -1056,7 +1056,7 @@ export const ValidationErrorToast = meta.story({
     server.failNext('update', LEAN_DESCRIPTION_ERROR, 'BAD_REQUEST');
     fireEvent.click(byId(modal, UI.saveChannelChangesButton));
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent(`Save failed: ${LEAN_DESCRIPTION_ERROR}`),
+      expect(toastRegion()).toHaveTextContent(`Could not save channel: ${LEAN_DESCRIPTION_ERROR}`),
     );
   }),
   play: async ({ step }) => {
@@ -1066,10 +1066,10 @@ export const ValidationErrorToast = meta.story({
 
     await step('M3: the toast turns into the error with the server reason', async () => {
       await waitFor(() =>
-        expect(toastRegion()).toHaveTextContent(`Save failed: ${LEAN_DESCRIPTION_ERROR}`),
+        expect(toastRegion()).toHaveTextContent(`Could not save channel: ${LEAN_DESCRIPTION_ERROR}`),
       );
       const region = toastRegion();
-      await expect(region).toHaveTextContent('Save failed:');
+      await expect(region).toHaveTextContent('Could not save channel:');
       await expect(region).toHaveTextContent(
         'Description must be lean (at most 3 sentences and 500 characters)',
       );
@@ -1108,7 +1108,7 @@ export const ValidationErrorRetriesTheDraft = meta.story({
     server.failNext('update', 'Database unavailable', 'INTERNAL_SERVER_ERROR');
     await userEvent.click(byId(modal, UI.saveChannelChangesButton));
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Save failed: Database unavailable'),
+      expect(toastRegion()).toHaveTextContent('Could not save channel: Database unavailable'),
     );
   }),
   play: async ({ step }) => {
@@ -1117,7 +1117,7 @@ export const ValidationErrorRetriesTheDraft = meta.story({
     const server = retrySaveServer.server();
 
     await step('M6 / N3: the failure kept the draft', async () => {
-      await expect(toastRegion()).toHaveTextContent('Save failed: Database unavailable');
+      await expect(toastRegion()).toHaveTextContent('Could not save channel: Database unavailable');
       await expect(byId(modal, UI.channelDetailDescriptionInput)).toHaveValue('Draft to keep.');
     });
 
@@ -1156,7 +1156,7 @@ export const StepToggleFailedKeepsOldMode = meta.story({
       async () => {
         await clickStepToggle(canvas, 'script');
         await waitFor(() =>
-          expect(toastRegion()).toHaveTextContent('Changes not saved: Review store down'),
+          expect(toastRegion()).toHaveTextContent('Could not save changes: Review store down'),
         );
         await expect(toastWithStatus(toastRegion(), 'error')).not.toBeNull();
         await expect(toastItems()).toHaveLength(1);
@@ -1871,7 +1871,7 @@ export const ReorderConflictRollback = meta.story({
     await userEvent.keyboard('{ArrowUp}');
     await userEvent.keyboard(' ');
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Changes not saved: Output plan changed elsewhere'),
+      expect(toastRegion()).toHaveTextContent('Could not save changes: Output plan changed elsewhere'),
     );
     await expect(toastWithStatus(toastRegion(), 'error')).not.toBeNull();
     await expect(toastItems()).toHaveLength(1);

@@ -492,7 +492,9 @@ function ToastBandExample() {
               <Button
                 type="submit"
                 variant="filled"
-                onClick={() => addToast('error', 'Save failed: Database unavailable right now')}
+                onClick={() =>
+                  addToast('error', 'Could not save changes: Database unavailable right now')
+                }
               >
                 Save changes
               </Button>

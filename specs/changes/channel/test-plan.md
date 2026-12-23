@@ -150,7 +150,7 @@ Runs against the real API, worker, and web app on isolation-slot ports (configur
   - The `Channel` tab's `Filled by` select does not offer `AI`.
   - After saving the value, the Description card displays `Disclaimer Tagline: Not financial advice.`.
   - After soft-remove and restore, `"Disclaimer Tagline"` is active again and still displays `"Not financial advice."`.
-  - Submitting 4 sentences transitions the toast to an error containing `Save failed` and the lean-description reason, and does not save the invalid text.
+  - Submitting 4 sentences transitions the toast to an error containing `Could not save channel` and the lean-description reason, and does not save the invalid text.
 
 ### Journey 4: Stale-tab & concurrent-edit recovery (two browser tabs)
 
@@ -162,8 +162,8 @@ Runs against the real API, worker, and web app on isolation-slot ports (configur
   4. **Concurrent metadata/value edits**: in `tabB`, type `"My draft."` in Description (leave dirty). In `tabA`, change Description to `"Their version."` and Name to `"Renamed Elsewhere"`, and save. Trigger a refetch in `tabB` (window focus / reload query).
   5. In `tabB`, also edit `"Tagline"` to `"My tagline"` and click `Save description`.
 - **Expected results**:
-  - Step 2: `tabB` shows toast `Save failed: Output plan changed elsewhere`, then refreshes to show `script` as `Auto` and salvage as `AI salvage`.
-  - Step 3: `tabB` shows toast `Save failed: Field definitions changed elsewhere`, refreshes to show `"Motto"`, and keeps `"Sign-off 2"` in the `Field label` input.
+  - Step 2: `tabB` shows toast `Could not save changes: Output plan changed elsewhere`, then refreshes to show `script` as `Auto` and salvage as `AI salvage`.
+  - Step 3: `tabB` shows toast `Could not save fields: Field definitions changed elsewhere`, refreshes to show `"Motto"`, and keeps `"Sign-off 2"` in the `Field label` input.
   - Step 4: `tabB` keeps `"My draft."` in Description and renders the `Changed elsewhere` badge next to Description while clean Name updates to `"Renamed Elsewhere"`.
   - Step 5: `tabB`'s save sends only the dirty inputs; `"Renamed Elsewhere"` and `"Stay curious"` are preserved on the server.
 
@@ -211,7 +211,7 @@ Stories live beside each component and run headlessly via `@storybook/addon-vite
 | `PopulatedProducing`      | Channel with `activity.producing: true, waitingCount: 2` + `Full vibe`          | Asserts `Producing (2 waiting)` and `Full vibe` badges                                | `REQ-channel-013.S1` |
 | `CreatePendingDisabled`   | Create request held pending (`Creating…` disabled button, pending toast)        | Submits form, clicks twice + Enter, asserts 1 API call and disabled btn               | `REQ-channel-013.S3` |
 | `CreateSuccess`           | Owner fills form and creates a finance channel                                  | Submits form, asserts `Channel created` toast and new card in list                    | `REQ-channel-013.S2` |
-| `CreateErrorToast`        | Server rejects create with `"Network down"`                                     | Submits form, asserts `Create failed: Network down` error toast                       | `REQ-channel-013.S2` |
+| `CreateErrorToast`        | Server rejects create with `"Network down"`                                     | Submits form, asserts `Could not create channel: Network down` error toast                       | `REQ-channel-013.S2` |
 
 ### 3.2 `apps/web/src/features/channel-detail/ChannelDetailPage.stories.tsx`
 
@@ -229,9 +229,9 @@ Stories live beside each component and run headlessly via `@storybook/addon-vite
 | `DeleteConfirmOpen`            | `Confirm delete` + `Cancel` buttons visible in header                      | Clicks `Delete channel`, asserts `Confirm delete` and `Cancel`                      | `REQ-channel-014.S1`                                             |
 | `WritePendingDisabled`         | Write held pending: all action buttons disabled, editor inputs `readOnly`  | Triggers step toggle / save / delete while held, asserts 1 call & disabled controls | `REQ-channel-018.S1`, `REQ-channel-018.S2`, `REQ-channel-018.S3` |
 | `ChangedElsewhereDirtyDraft`   | Dirty description draft with `Changed elsewhere` warning badge             | Edits draft, triggers server update + refetch, asserts draft & badge                | `REQ-channel-019.S4`                                             |
-| `PlanConflictToast`            | `Save failed: Output plan changed elsewhere` toast + refreshed server plan | Changes salvage on stale plan, asserts conflict toast & reverted select             | `REQ-channel-022.S3`                                             |
-| `DefinitionsConflictToast`     | `Save failed: Field definitions changed elsewhere` + preserved field draft | Submits new field on stale level, asserts conflict toast & kept input               | `REQ-channel-023.S4`                                             |
-| `ValidationErrorToast`         | 4-sentence description rejected; error toast shown & draft preserved       | Submits 4 sentences, asserts `Save failed` toast & retained draft                   | `REQ-channel-015.S2`, `REQ-channel-019.S6`                       |
+| `PlanConflictToast`            | `Could not save changes: Output plan changed elsewhere` toast + refreshed server plan | Changes salvage on stale plan, asserts conflict toast & reverted select             | `REQ-channel-022.S3`                                             |
+| `DefinitionsConflictToast`     | `Could not save fields: Field definitions changed elsewhere` + preserved field draft | Submits new field on stale level, asserts conflict toast & kept input               | `REQ-channel-023.S4`                                             |
+| `ValidationErrorToast`         | 4-sentence description rejected; error toast shown & draft preserved       | Submits 4 sentences, asserts `Could not save channel` toast & retained draft                   | `REQ-channel-015.S2`, `REQ-channel-019.S6`                       |
 | `StepToggleFailedKeepsOldMode` | `setStepReview` rejects; error toast shown & step remains `Owner`          | Clicks `Toggle script review`, asserts error toast & button still `Owner`           | `REQ-channel-014.S4`                                             |
 
 ### 3.3 `apps/web/src/shared/ui/ToastProvider.stories.tsx`
@@ -240,7 +240,7 @@ Stories live beside each component and run headlessly via `@storybook/addon-vite
 | -------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------ |
 | `PendingToast` | Single pending toast (`Saving…`) in `role="status"`   | Asserts `role="status"` and `.toast--pending`                                 | `REQ-channel-015.S1`                       |
 | `SuccessToast` | Pending transitioning to success (`Saved`)            | Triggers action, asserts pending → success and no pending toast remains       | `REQ-channel-015.S1`                       |
-| `ErrorToast`   | Error toast (`Save failed: boom`) with dismiss button | Asserts `.toast--error` persists, clicks `Dismiss notification`, asserts gone | `REQ-channel-015.S2`, `REQ-channel-015.S3` |
+| `ErrorToast`   | Error toast (`Could not save changes: boom`) with dismiss button | Asserts `.toast--error` persists, clicks `Dismiss notification`, asserts gone | `REQ-channel-015.S2`, `REQ-channel-015.S3` |
 
 ---
 

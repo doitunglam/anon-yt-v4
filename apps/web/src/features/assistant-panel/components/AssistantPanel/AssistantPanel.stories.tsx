@@ -724,7 +724,7 @@ const conflictApply = panelStory({
     // The owner's edit landed before Apply, so the server's next read is the stale proposal.
     panel.server.setThread({ proposals: [staleAfterOwnerEdit] });
     await screen.findByText('Stale');
-    await screen.findByText('Apply failed');
+    await screen.findByText('Could not apply proposal: CONFLICT: Changed since proposed');
   },
 });
 
@@ -739,7 +739,9 @@ export const ConflictApplyReReadsStale = meta.story({
     await step('the refused Apply is toasted and the error toast stays', async () => {
       const status = canvas.getByRole(UI.toastRegion.role);
       const toastItem = within(status).getByTestId(TID.toastItem);
-      await expect(within(toastItem).getByText('Apply failed')).toBeInTheDocument();
+      await expect(
+        within(toastItem).getByText('Could not apply proposal: CONFLICT: Changed since proposed'),
+      ).toBeInTheDocument();
       await expect(toastItem).toHaveAttribute('data-status', 'error');
     });
 

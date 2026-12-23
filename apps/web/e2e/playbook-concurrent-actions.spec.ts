@@ -168,7 +168,7 @@ test('[REQ-playbook-017.S8] [REQ-playbook-014.S4] a reject racing a running buil
   //         the server, dropping the stale controls instead of keeping Proposed + Ready.
   await staleTab.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }).click();
   await staleTab.getByRole(UI.confirmRejectButton.role, { name: UI.confirmRejectButton.name }).click();
-  await expect(toast(staleTab, /Failed to reject move version:/)).toBeVisible();
+  await expect(toast(staleTab, /Could not reject move version:/)).toBeVisible();
   await expect(staleTab.getByTestId(TID.toastItem)).toHaveAttribute('data-status', 'error');
   await expect(statusBadge(staleTab)).toHaveText('Rejected');
   await expect(buildStatusBadge(staleTab)).toHaveCount(0);

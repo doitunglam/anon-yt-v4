@@ -187,7 +187,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await expect(
     tabB
       .getByRole(UI.toastRegion.role)
-      .getByText(/^Save failed: /)
+      .getByText(/^Could not save channel: /)
       .last(),
   ).toBeVisible();
   await expect(tabB.getByTestId(TID.channelNotFoundAlert)).toBeVisible();
@@ -284,7 +284,7 @@ test('[REQ-channel-026.S5] real write exposes toast-item data-status pending the
     const errorToast = page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).last();
     await expect(errorToast).toBeVisible();
     await expect(errorToast).toHaveAttribute('data-status', 'error');
-    await expect(errorToast).toContainText('Remove failed: Simulated server failure');
+    await expect(errorToast).toContainText('Could not remove output: Simulated server failure');
   } finally {
     await page.unroute(`**/channels/${channel.id}/output-plan`, failRoute);
   }

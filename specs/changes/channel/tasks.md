@@ -157,7 +157,7 @@ The round-3 verify (`8c926ee`) was blocking. The root cause of E1–E4 is one cl
   - `design.md` → Concurrency rule 5 is now a MUST for every channel write.
   - New _Concurrency matrix_ in `design.md`. It covers 49 ordered pairs of U/P/R/D/V/C/X with A held at its lock. 20 cells have an owner-visible outcome and are scenarios; the other 29 are safe, each with a one-line reason.
   - `REQ-channel-021`: M8 reworded, new M9, M10, N9, N10 and S13 reworded, new S14 and S15 (E5). `0003` is restored to its applied SQL. New `0004` backfills `NULL` payloads and converts string payloads. An applied migration is never edited (Concurrency rule 12).
-  - `REQ-channel-019` M12, N8, S11: a failed re-read after a confirmed values save shows `Saved, but refresh failed: <reason>`, never `Save failed`.
+  - `REQ-channel-019` M12, N8, S11: a failed re-read after a confirmed values save shows `Saved, but refresh failed: <reason>`, never `Could not save channel`.
   - Repository port signatures: `update(patch: ChannelMetadataPatch)`, `updateOutputPlan(channelId, plan: OutputPlanIntent, basePlan, now)` and `updateFieldDefinitions(channelId, level, definitions: FieldDefinitionInput[], baseDefinitions, now)`. `setFieldValues` validates under the lock.
   - Definitions: _Intent_, _Held at its lock_, _Applied migration_.
 - **red tests** (locked in `tests.lock`):

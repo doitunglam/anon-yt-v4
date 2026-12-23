@@ -141,7 +141,7 @@ Runs against the real API, worker, and web app on isolation-slot ports (configur
   5. **Two-tab concurrent Apply `CONFLICT` recovery**: Create a second `open` proposal on `ch_1` visible in both `tabA` and `tabB`; click **Apply (1)** in `tabA` (succeeds), then click **Apply (1)** in stale `tabB` while `tabB` still shows the open card.
 - **Expected results**:
   - Step 4: `tabA`'s Apply never overwrites `"Owner manual edit"`; the server marks action 1 `refused` with `"Changed since proposed"` and the proposal `Stale`. `tabA` renders the `Stale` status badge and `"Changed since proposed"` reason, and reloading `/channels/<ch_1>` confirms `ch_1.description` is still `"Owner manual edit"`.
-  - Step 5: While `tabB`'s request is in flight, all panel controls disable; when `CONFLICT` returns, `tabB` shows the error toast (`Apply failed`), automatically re-reads `getThread`, and updates the card to the server's `Applied` state (never leaving stale `Apply` buttons or optimistic state).
+  - Step 5: While `tabB`'s request is in flight, all panel controls disable; when `CONFLICT` returns, `tabB` shows the error toast (`Could not apply proposal: <reason>`), automatically re-reads `getThread`, and updates the card to the server's `Applied` state (never leaving stale `Apply` buttons or optimistic state).
 
 ### Journey 4: Discard open proposal with zero domain writes and cancel an in-flight turn
 
@@ -187,7 +187,7 @@ Stories live beside each component and run headlessly via `@storybook/addon-vite
 | `StreamingEmptyAndErrorReconnect` | Empty stream close followed by transient throw, then reconnect delivering `seq: 3`                    | Closes empty stream, throws once, then yields `seq: 3`, asserts `afterSeq: 2` reused and `seq: 3` rendered   | `REQ-ai-support-002.S5`                    |
 | `OpenProposalWithUnderstood`      | Completed turn with `"What it understood it was asked"` beside reply + `open` `ProposalCard`          | Asserts exact understood summary on both reply and proposal card, sole primary `Apply (2)`, ghost `Discard`  | `REQ-ai-support-003.S2`, `REQ-ai-support-008.S1` |
 | `ActionPendingDisabled`           | `applyProposal` held pending: `Apply`, `Discard`, `Send`, `Propose`, `YOLO`, textarea all disabled    | Clicks `Apply (2)` while held, asserts every panel control disabled and pending toast `Applying…` shown      | `REQ-ai-support-001.S4`                    |
-| `ConflictApplyReReadsStale`       | `applyProposal` rejects with `CONFLICT`: error toast `Apply failed` + re-read showing `Stale` card    | Clicks `Apply (1)`, asserts error toast and card refreshed to `Stale` / `"Changed since proposed"`           | `REQ-ai-support-001.S4`, `REQ-ai-support-008.S2` |
+| `ConflictApplyReReadsStale`       | `applyProposal` rejects with `CONFLICT`: error toast `Could not apply proposal: CONFLICT: Changed since proposed` + re-read showing `Stale` card    | Clicks `Apply (1)`, asserts error toast and card refreshed to `Stale` / `"Changed since proposed"`           | `REQ-ai-support-001.S4`, `REQ-ai-support-008.S2` |
 | `FailedEnqueueTurnBanner`         | `sendMessage` rejects after server recorded `failed` turn (`"Could not queue the turn: Redis down"`)  | Submits message, asserts error toast, `getThread` re-read, and inline `failed` turn error banner             | `REQ-ai-support-001.S5`                    |
 
 ### 3.2 `apps/web/src/features/assistant-panel/ProposalCard.stories.tsx`
@@ -223,7 +223,7 @@ Stories live beside each component and run headlessly via `@storybook/addon-vite
 | -------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------- |
 | `PendingToast` | Single pending toast (`Sending…` / `Applying…` / `Undoing…`)                | Asserts `role="status"` and `.toast--pending`                                 | `REQ-ai-support-008.S1`, `REQ-ai-support-008.S2` |
 | `SuccessToast` | Pending transitioning to success (`Apply finished` / `Discarded` / `Sent`)  | Triggers action, asserts pending → success and no pending toast remains       | `REQ-ai-support-008.S1`, `REQ-ai-support-008.S2` |
-| `ErrorToast`   | Persistent error toast (`Apply failed` / `Undo failed: Changed since`) + dismiss | Asserts `.toast--error` persists, clicks `Dismiss notification`, asserts gone | `REQ-ai-support-001.S4`, `REQ-ai-support-001.S5` |
+| `ErrorToast`   | Persistent error toast (`Could not apply proposal: …` / `Could not undo change: Changed since`) + dismiss | Asserts `.toast--error` persists, clicks `Dismiss notification`, asserts gone | `REQ-ai-support-001.S4`, `REQ-ai-support-001.S5` |
 
 ---
 

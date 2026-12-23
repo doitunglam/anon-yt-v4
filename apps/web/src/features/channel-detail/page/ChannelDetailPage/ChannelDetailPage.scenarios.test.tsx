@@ -65,7 +65,7 @@ describe('REQ-channel-014 detail page', () => {
     await expect(stepPauseToggle('script')).toBeChecked();
     server.failNext('updateOutputPlan', 'Review store down');
     await user.click(stepPauseToggle('script'));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Changes not saved'));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Could not save changes'));
     expect(stepPauseToggle('script')).toBeChecked();
     expect(within(scriptStep()).getByText('Pauses for your review')).toBeInTheDocument();
     expect(server.current('ch_1')?.reviewMap.steps.find((s) => s.step === 'script')?.mode).toBe(
@@ -371,7 +371,7 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
 
     hold.reject('Database unavailable');
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Save failed: Database unavailable'),
+      expect(toastRegion()).toHaveTextContent('Could not save channel: Database unavailable'),
     );
     expect(input.value).toBe('Draft to keep.');
 
@@ -407,7 +407,9 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     server.failNext('setFieldValues', 'Values store down');
 
     await user.click(saveChanges(modal));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Save failed: Values store down'));
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent('Could not save channel: Values store down'),
+    );
 
     expect(server.current('ch_1')?.name).toBe('New Name');
     await waitFor(() => expect(nameInput(modal).value).toBe('New Name'));
@@ -461,7 +463,9 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     await hold.arrived;
     server.deleteElsewhere('ch_1');
     hold.release();
-    await waitFor(() => expect(within(document.body).getByText(/Save failed/)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(document.body).getByText(/Could not save channel/)).toBeInTheDocument(),
+    );
     await waitFor(() =>
       expect(
         screen.queryByRole(UI.saveChannelChangesButton.role, {
@@ -582,7 +586,9 @@ describe('REQ-channel-022 plan saves are compare-and-set on the plan shown', () 
     ).toContain('owner');
 
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Changes not saved: Output plan changed elsewhere'),
+      expect(toastRegion()).toHaveTextContent(
+        'Could not save changes: Output plan changed elsewhere',
+      ),
     );
     // M4 / N3: the page re-reads and shows the stored plan, not the rejected one.
     await waitFor(() => expect(stepPauseToggle('script')).not.toBeChecked());
@@ -645,7 +651,7 @@ describe('REQ-channel-023 definitions saves are compare-and-set on the level sho
         name: UI.loadLatestFieldsButton.name,
       }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Save failed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Could not save channel/)).not.toBeInTheDocument();
     await waitFor(() => expect(nameInputs().map((el) => el.value)).toContain('Motto'));
     expect(nameInputs().map((el) => el.value)).not.toContain('Tagline');
     expect(nameInputs().map((el) => el.value)).toContain('Sign-off');
@@ -682,7 +688,7 @@ describe('REQ-channel-023 definitions saves are compare-and-set on the level sho
         name: UI.loadLatestFieldsButton.name,
       }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Save failed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Could not save channel/)).not.toBeInTheDocument();
     const stored = server.current('ch_1');
     expect(stored?.fieldDefinitions.map((d) => [d.key, d.removed])).toEqual([
       ['tagline', false],
@@ -924,7 +930,7 @@ describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
       expect(toastRegion()).toHaveTextContent('Saved, but refresh failed: Network down'),
     );
     // N8: the confirmed write is never reported as a failed save.
-    expect(screen.queryByText(/Save failed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Could not save channel/)).not.toBeInTheDocument();
     expect(server.values('ch_1').tagline).toBe('New tagline');
 
     // M12: the saved input shows what the write returned and is clean: Save changes is disabled and sends nothing.
