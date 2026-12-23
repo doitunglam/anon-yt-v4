@@ -121,10 +121,17 @@ services:
     volumes:
       - media_data:/app/.media
     healthcheck:
-      test: ['CMD-SHELL', 'kill -0 1']
-      interval: 15s
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "const net=require('node:net');const check=(u)=>new Promise((ok,no)=>{const p=new URL(u);const s=net.createConnection({host:p.hostname,port:Number(p.port)},()=>{s.end();ok();});s.setTimeout(3000,()=>{s.destroy();no(new Error('timeout'));});s.on('error',no);});process.kill(1,0);Promise.all([check(process.env.DATABASE_URL),check(process.env.REDIS_URL)]).then(()=>process.exit(0)).catch(()=>process.exit(1));",
+        ]
+      interval: 10s
       timeout: 5s
       retries: 3
+      start_period: 10s
     mem_limit: 512m
     logging: *default-logging
 

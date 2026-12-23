@@ -20,6 +20,9 @@ const DEFAULT_BRANCHES = {
   staging: 'release/4.0',
 };
 
+const TRUSTED_ENV_REPOS = ['aio-dev', 'aio-stg'];
+const REQUIRED_RUNNING_SERVICES = ['postgres', 'redis', 'api', 'worker', 'web'];
+
 function log(message) {
   process.stdout.write(`[deploy] ${message}\n`);
 }
@@ -31,11 +34,14 @@ function logError(message) {
 function parseArgs(argv) {
   let envName = null;
   let envFile = null;
+  let retry = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--env-file' && argv[i + 1]) {
       envFile = argv[i + 1];
       i += 1;
+    } else if (arg === '--retry') {
+      retry = true;
     } else if (!arg.startsWith('-') && !envName) {
       envName = arg;
     } else {
@@ -43,9 +49,9 @@ function parseArgs(argv) {
     }
   }
   if (!envName) {
-    throw new Error('Usage: node scripts/deploy/deploy.mjs <env> [--env-file <path>]');
+    throw new Error('Usage: node scripts/deploy/deploy.mjs <env> [--env-file <path>] [--retry]');
   }
-  return { envName, envFile };
+  return { envName, envFile, retry };
 }
 
 function parseEnvFile(filePath) {
@@ -107,7 +113,6 @@ function acquireLock(lockPath) {
       try {
         existingPid = Number.parseInt(readFileSync(lockPath, 'utf8').trim(), 10);
       } catch {
-        // Lock removed concurrently; retry once.
         continue;
       }
       if (isPidAlive(existingPid)) return false;
@@ -130,11 +135,23 @@ function writeJson(filePath, data) {
   writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`);
 }
 
+function removeIfExists(filePath) {
+  try {
+    unlinkSync(filePath);
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err;
+  }
+}
+
 function ensureRepo(repoDir, repoUrl, branch) {
   if (!existsSync(join(repoDir, '.git'))) {
     runCmd('git', ['clone', '--origin', 'origin', repoUrl, repoDir]);
   }
   runCmd('git', ['-C', repoDir, 'fetch', '--prune', 'origin', branch]);
+}
+
+function checkoutCommit(repoDir, commit) {
+  runCmd('git', ['-C', repoDir, 'checkout', '--detach', commit]);
 }
 
 function pickDeployableCommit(repoDir, githubRepo, branch, ghToken) {
@@ -147,7 +164,11 @@ function pickDeployableCommit(repoDir, githubRepo, branch, ghToken) {
   if (revList.length === 0) return null;
 
   const ghEnv = { ...process.env };
-  if (ghToken) ghEnv.GH_TOKEN = ghToken;
+  if (ghToken && ghToken.trim().length > 0) {
+    ghEnv.GH_TOKEN = ghToken.trim();
+  } else {
+    delete ghEnv.GH_TOKEN;
+  }
 
   const ghOut = runCmd(
     'gh',
@@ -193,24 +214,18 @@ function ensureImage(envName, repoDir, commit, tree) {
     return targetImage;
   }
 
-  const labeled = runCmd(
-    'docker',
-    ['images', '--filter', `label=dev.aio.tree=${tree}`, '--format', '{{.Repository}}:{{.Tag}}'],
-    { allowFail: true },
-  )
-    .stdout.trim()
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line && !line.includes('<none>'));
-
-  if (labeled.length > 0) {
-    log(`tagging existing tree image ${labeled[0]} as ${targetImage}`);
-    runCmd('docker', ['tag', labeled[0], targetImage]);
-    return targetImage;
+  for (const repo of TRUSTED_ENV_REPOS) {
+    if (repo === `aio-${envName}`) continue;
+    const candidate = `${repo}:${tree}`;
+    const found = runCmd('docker', ['image', 'inspect', candidate], { allowFail: true });
+    if (found.status === 0) {
+      log(`tagging trusted environment image ${candidate} as ${targetImage}`);
+      runCmd('docker', ['tag', candidate, targetImage]);
+      return targetImage;
+    }
   }
 
   log(`building ${targetImage} from ${commit.slice(0, 12)}`);
-  runCmd('git', ['-C', repoDir, 'checkout', '--detach', commit]);
   runCmd('docker', [
     'build',
     '--label',
@@ -224,7 +239,17 @@ function ensureImage(envName, repoDir, commit, tree) {
   return targetImage;
 }
 
-function dumpPostgresIfRunning({ project, composeFile, envFile, dumpsDir, envName, prevTree, pgUser, pgDb, composeEnv }) {
+function dumpPostgresIfRunning({
+  project,
+  composeFile,
+  envFile,
+  dumpsDir,
+  envName,
+  prevTree,
+  pgUser,
+  pgDb,
+  composeEnv,
+}) {
   const running = runCmd(
     'docker',
     [
@@ -311,7 +336,85 @@ async function waitForHealth({ port, expectedTree, timeoutMs, intervalMs }) {
   return false;
 }
 
-function pruneEnvironment({ envName, liveTree, stateDir, dumpsDir, keepImages, keepDumps }) {
+function parseComposePsJson(stdout) {
+  const trimmed = stdout.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith('[')) return JSON.parse(trimmed);
+  return trimmed
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+}
+
+async function verifyServicesStable({ project, composeFile, envFile, composeEnv, settleMs }) {
+  if (settleMs > 0) {
+    await new Promise((r) => setTimeout(r, settleMs));
+  }
+
+  const psRes = runCmd(
+    'docker',
+    ['compose', '-p', project, '-f', composeFile, '--env-file', envFile, 'ps', '-a', '--format', 'json'],
+    { env: composeEnv },
+  );
+  const containers = parseComposePsJson(psRes.stdout);
+  const byService = new Map(containers.map((c) => [c.Service, c]));
+
+  const migrate = byService.get('migrate');
+  if (!migrate || migrate.State !== 'exited' || Number(migrate.ExitCode) !== 0) {
+    return {
+      ok: false,
+      reason: `migrate did not exit 0 (state=${migrate?.State ?? 'missing'}, exitCode=${migrate?.ExitCode ?? 'unknown'})`,
+    };
+  }
+
+  for (const service of REQUIRED_RUNNING_SERVICES) {
+    const entry = byService.get(service);
+    if (!entry || entry.State !== 'running') {
+      return {
+        ok: false,
+        reason: `service "${service}" is not running (state=${entry?.State ?? 'missing'})`,
+      };
+    }
+    if (entry.Health === 'unhealthy') {
+      return {
+        ok: false,
+        reason: `service "${service}" is unhealthy`,
+      };
+    }
+    if (entry.ID) {
+      const inspectRes = runCmd('docker', ['inspect', '--format', '{{.RestartCount}}', entry.ID], {
+        allowFail: true,
+      });
+      const restarts = Number.parseInt(inspectRes.stdout.trim(), 10);
+      if (Number.isInteger(restarts) && restarts > 0) {
+        return {
+          ok: false,
+          reason: `service "${service}" restarted ${restarts} time(s) during settle window`,
+        };
+      }
+    }
+  }
+
+  return { ok: true };
+}
+
+function pruneDumps({ envName, dumpsDir, keepDumps }) {
+  if (!existsSync(dumpsDir)) return;
+  const envDumps = readdirSync(dumpsDir)
+    .filter((name) => name.startsWith(`${envName}-`) && name.endsWith('.sql'))
+    .sort()
+    .reverse();
+  const staleDumps = envDumps.slice(keepDumps);
+  for (const file of staleDumps) {
+    unlinkSync(join(dumpsDir, file));
+  }
+  if (staleDumps.length > 0) {
+    log(`pruning ${staleDumps.length} old dump(s) for ${envName}`);
+  }
+}
+
+function pruneImages({ envName, liveTree, stateDir, keepImages }) {
   const historyPath = join(stateDir, 'history.json');
   const prevHistory = readJsonIfExists(historyPath, []);
   const history = [liveTree, ...prevHistory.filter((t) => t !== liveTree)];
@@ -338,24 +441,10 @@ function pruneEnvironment({ envName, liveTree, stateDir, dumpsDir, keepImages, k
     log(`pruning ${staleImages.length} old image(s) for ${envName}: ${staleImages.join(', ')}`);
     runCmd('docker', ['rmi', ...staleImages], { allowFail: true });
   }
-
-  if (existsSync(dumpsDir)) {
-    const envDumps = readdirSync(dumpsDir)
-      .filter((name) => name.startsWith(`${envName}-`) && name.endsWith('.sql'))
-      .sort()
-      .reverse();
-    const staleDumps = envDumps.slice(keepDumps);
-    for (const file of staleDumps) {
-      unlinkSync(join(dumpsDir, file));
-    }
-    if (staleDumps.length > 0) {
-      log(`pruning ${staleDumps.length} old dump(s) for ${envName}`);
-    }
-  }
 }
 
 async function main() {
-  const { envName, envFile: cliEnvFile } = parseArgs(process.argv.slice(2));
+  const { envName, envFile: cliEnvFile, retry } = parseArgs(process.argv.slice(2));
   const envFile = resolve(
     cliEnvFile ?? process.env.DEPLOY_ENV_FILE ?? join(homedir(), '.config/aio', `${envName}.env`),
   );
@@ -383,12 +472,15 @@ async function main() {
   const repoDir = join(stateDir, 'repo');
   const dumpsDir = join(stateDir, 'dumps');
   const versionFile = join(stateDir, 'version.json');
+  const liveFile = join(stateDir, 'live.json');
+  const failedFile = join(stateDir, 'failed.json');
   const lockPath = join(stateDir, 'deploy.lock');
 
   const keepImages = Number.parseInt(cfg.DEPLOY_KEEP_IMAGES || '5', 10);
   const keepDumps = Number.parseInt(cfg.DEPLOY_KEEP_DUMPS || '5', 10);
   const healthTimeoutMs = Number.parseInt(cfg.DEPLOY_HEALTH_TIMEOUT_MS || '60000', 10);
   const healthIntervalMs = Number.parseInt(cfg.DEPLOY_HEALTH_INTERVAL_MS || '1000', 10);
+  const settleMs = Number.parseInt(cfg.DEPLOY_SETTLE_MS || '5000', 10);
 
   mkdirSync(stateDir, { recursive: true });
   if (!acquireLock(lockPath)) {
@@ -396,16 +488,33 @@ async function main() {
   }
 
   try {
+    if (retry) {
+      removeIfExists(failedFile);
+    }
+
     ensureRepo(repoDir, repoUrl, branch);
     const targetCommit = pickDeployableCommit(repoDir, githubRepo, branch, cfg.GH_TOKEN);
     if (!targetCommit) return;
 
     const targetTree = runCmd('git', ['-C', repoDir, 'rev-parse', `${targetCommit}^{tree}`]).stdout.trim();
-    const prevVersion = readJsonIfExists(versionFile, null);
-    if (prevVersion?.tree === targetTree) {
+    const prevLive = readJsonIfExists(liveFile, null);
+    if (prevLive?.tree === targetTree) {
       return;
     }
 
+    const failedState = readJsonIfExists(failedFile, null);
+    if (!retry && failedState?.tree === targetTree) {
+      if (!failedState.skippedLogged) {
+        log(
+          `skipping previously failed tree ${targetTree} (${failedState.reason}); pass --retry to try again`,
+        );
+        writeJson(failedFile, { ...failedState, skippedLogged: true });
+      }
+      return;
+    }
+
+    // Always check out the exact target commit so docker-compose.deploy.yml and init.sql match it.
+    checkoutCommit(repoDir, targetCommit);
     const targetImage = ensureImage(envName, repoDir, targetCommit, targetTree);
     const composeFile = join(repoDir, 'docker-compose.deploy.yml');
     const composeEnv = {
@@ -421,7 +530,7 @@ async function main() {
       envFile,
       dumpsDir,
       envName,
-      prevTree: prevVersion?.tree ?? 'initial',
+      prevTree: prevLive?.tree ?? 'initial',
       pgUser: cfg.POSTGRES_USER || 'app',
       pgDb: cfg.POSTGRES_DB || 'app',
       composeEnv,
@@ -437,7 +546,7 @@ async function main() {
     writeJson(versionFile, nextVersion);
 
     log(`deploying ${targetImage} (commit ${targetCommit.slice(0, 12)}) to ${project}`);
-    let healthy = false;
+    let failureReason = null;
     try {
       composeUp({
         project,
@@ -448,25 +557,52 @@ async function main() {
         baseEnv: { ...process.env, ...fileVars },
       });
 
-      healthy = await waitForHealth({
+      const healthy = await waitForHealth({
         port: webPort,
         expectedTree: targetTree,
         timeoutMs: healthTimeoutMs,
         intervalMs: healthIntervalMs,
       });
+
+      if (!healthy) {
+        failureReason = `health check failed on 127.0.0.1:${webPort}`;
+      } else {
+        const stability = await verifyServicesStable({
+          project,
+          composeFile,
+          envFile,
+          composeEnv,
+          settleMs,
+        });
+        if (!stability.ok) {
+          failureReason = stability.reason;
+        }
+      }
     } catch (err) {
-      logError(`deploy startup failed for ${targetImage}: ${err.message}`);
-      healthy = false;
+      failureReason = `deploy startup failed: ${err.message}`;
     }
 
-    if (!healthy) {
-      logError(`health check failed for ${targetImage} on 127.0.0.1:${webPort}`);
-      if (prevVersion?.tree) {
-        const prevImage = `aio-${envName}:${prevVersion.tree}`;
+    if (failureReason) {
+      logError(`deploy failed for ${targetImage}: ${failureReason}`);
+      writeJson(failedFile, {
+        env: envName,
+        branch,
+        commit: targetCommit,
+        tree: targetTree,
+        failedAt: new Date().toISOString(),
+        reason: failureReason,
+        skippedLogged: false,
+      });
+
+      if (prevLive?.tree) {
+        const prevImage = `aio-${envName}:${prevLive.tree}`;
         logError(
           `rolling back to ${prevImage}; note: the database schema is NOT rolled back (migrations are expand/contract)`,
         );
-        writeJson(versionFile, prevVersion);
+        if (prevLive.commit) {
+          checkoutCommit(repoDir, prevLive.commit);
+        }
+        writeJson(versionFile, prevLive);
         composeUp({
           project,
           composeFile,
@@ -477,23 +613,24 @@ async function main() {
         });
         await waitForHealth({
           port: webPort,
-          expectedTree: prevVersion.tree,
+          expectedTree: prevLive.tree,
           timeoutMs: healthTimeoutMs,
           intervalMs: healthIntervalMs,
         });
       }
+
+      pruneDumps({ envName, dumpsDir, keepDumps });
       process.exitCode = 1;
       return;
     }
 
+    writeJson(liveFile, nextVersion);
+    removeIfExists(failedFile);
     log(`deployed ${targetImage} successfully`);
-    pruneEnvironment({ envName, liveTree: targetTree, stateDir, dumpsDir, keepImages, keepDumps });
+    pruneImages({ envName, liveTree: targetTree, stateDir, keepImages });
+    pruneDumps({ envName, dumpsDir, keepDumps });
   } finally {
-    try {
-      unlinkSync(lockPath);
-    } catch {
-      // Ignore if already removed.
-    }
+    removeIfExists(lockPath);
   }
 }
 

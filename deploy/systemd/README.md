@@ -15,8 +15,8 @@ enabled automatically.
    chmod 600 ~/.config/aio/dev.env ~/.config/aio/stg.env
    ```
 
-   Replace `REPLACE_WITH_GENERATED_PASSWORD` (for example with `openssl rand -hex 24`),
-   `REPLACE_WITH_GH_TOKEN`, and `WEB_ORIGIN` in each file.
+   Replace `REPLACE_WITH_GENERATED_PASSWORD` (for example with `openssl rand -hex 24`) in each file.
+   `GH_TOKEN` is optional — leave it unset to use `gh`'s own login (`gh auth login`).
 
 2. Place a copy of `scripts/deploy/deploy.mjs` at `~/.local/share/aio-deploy/scripts/deploy/deploy.mjs`
    (or adjust `ExecStart` in the `.service` units to point at a dedicated checkout outside any
