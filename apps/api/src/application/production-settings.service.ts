@@ -8,7 +8,7 @@ export interface ProductionSettingsServiceDeps {
 }
 
 /**
- * Reads and writes the episodes-in-production cap. A raise admits waiting episodes immediately
+ * Reads and writes the production settings. A raised cap admits waiting episodes immediately
  * (REQ-video-002 M4); an out-of-range value is refused by the repository under its row lock.
  */
 export class ProductionSettingsService {
@@ -20,7 +20,7 @@ export class ProductionSettingsService {
 
   async updateSettings(input: UpdateProductionSettingsInput): Promise<ProductionSettings> {
     const updated = await this.deps.productionSettingsRepository.updateSettings(
-      { episodesInProduction: input.episodesInProduction },
+      input,
       this.deps.clock.now(),
     );
     await this.deps.episodeJobQueue.enqueueEpisodeAdmit({});

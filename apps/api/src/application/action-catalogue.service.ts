@@ -96,6 +96,8 @@ interface ActionDefinition {
   targetOf: string;
   /** Required input keys, refused with `AssistantValidationError` when absent. */
   required: readonly string[];
+  /** At least one of these inputs must be present. */
+  anyOf?: readonly string[];
   /** The diffable fields of a quick-write. */
   fields: readonly string[];
   /** Reads the current target state without writing; `state: null` when unreadable. */
@@ -131,7 +133,7 @@ function fieldDiff(
   return diff;
 }
 
-function makeSchema(required: readonly string[]) {
+function makeSchema(required: readonly string[], anyOf: readonly string[] = []) {
   return {
     parse(value: unknown): Record<string, unknown> {
       const record = asRecord(value);
@@ -140,6 +142,9 @@ function makeSchema(required: readonly string[]) {
           throw new AssistantValidationError(`Action input is missing "${key}"`);
         }
       }
+      if (anyOf.length > 0 && anyOf.every((key) => record[key] === undefined)) {
+        throw new AssistantValidationError(`Action input needs one of: ${anyOf.join(', ')}`);
+      }
       return record;
     },
   };
@@ -147,6 +152,12 @@ function makeSchema(required: readonly string[]) {
 
 const CHANNEL_FIELDS = ['name', 'description', 'language'] as const;
 const SERIES_FIELDS = ['title', 'topic', 'episodeCount'] as const;
+const PRODUCTION_SETTING_FIELDS = [
+  'episodesInProduction',
+  'seriesPlanReviewRounds',
+  'playbookMoveReviewRounds',
+  'episodeReviewRounds',
+] as const;
 
 async function readChannel(
   deps: ActionCatalogueDeps,
@@ -318,7 +329,7 @@ export class ActionCatalogueService {
       domain: definition.domain,
       kind: definition.kind,
       targetOf: definition.targetOf,
-      inputSchema: makeSchema(definition.required),
+      inputSchema: makeSchema(definition.required, definition.anyOf),
     }));
   }
 
@@ -342,7 +353,7 @@ export class ActionCatalogueService {
     input: Record<string, unknown>,
   ): Promise<unknown> {
     const definition = this.find(actionId);
-    const parsed = makeSchema(definition.required).parse(input);
+    const parsed = makeSchema(definition.required, definition.anyOf).parse(input);
     return definition.execute(this.deps, parsed);
   }
 
@@ -441,7 +452,7 @@ export class ActionCatalogueService {
     ctx: AssistantToolContext,
     overlay: Map<string, AssistantItemRef>,
   ): Promise<unknown> {
-    const input = makeSchema(definition.required).parse(rawInput);
+    const input = makeSchema(definition.required, definition.anyOf).parse(rawInput);
     if (ctx.mode === 'propose') {
       return this.hold(definition, input, ctx, overlay);
     }
@@ -858,10 +869,15 @@ function buildDefinitions(): ActionDefinition[] {
       domain: 'video',
       kind: 'quick-write',
       targetOf: 'production',
-      required: ['episodesInProduction'],
-      fields: ['episodesInProduction'],
-      async read() {
-        return { item: { kind: 'episode', id: 'production', title: 'Production' }, state: null };
+      required: [],
+      anyOf: PRODUCTION_SETTING_FIELDS,
+      fields: PRODUCTION_SETTING_FIELDS,
+      async read(deps) {
+        const get = fn(deps.productionSettingsService, 'getSettings', 'getSettings');
+        return {
+          item: { kind: 'episode', id: 'production', title: 'Production' },
+          state: get ? asRecord(await get({})) : null,
+        };
       },
       execute: (deps, input) =>
         requireFn(

@@ -351,9 +351,13 @@ export const UI = {
 
   // Video (`specs/changes/video/ui-ids.md`, P4-RED-SETUP)
   settingsNav: { role: 'link', name: 'Settings' },
-  settingsHeading: { role: 'heading', name: 'Production settings' },
+  settingsHeading: { role: 'heading', name: 'Settings' },
+  productionSettingsSection: { role: 'region', name: 'Production' },
   settingsInfoButton: { role: 'button', name: 'About production settings' },
   episodesInProductionInput: { role: 'textbox', name: 'Episodes in production (1–10)' },
+  seriesPlanReviewRoundsInput: { role: 'textbox', name: 'Series plan review rounds (1–5)' },
+  playbookMoveReviewRoundsInput: { role: 'textbox', name: 'Playbook move review rounds (1–5)' },
+  episodeReviewRoundsInput: { role: 'textbox', name: 'Episode review rounds (1–5)' },
   saveSettingsButton: { role: 'button', name: 'Save' },
   episodeRowLink: (episodeTitle: string) => ({ role: 'link', name: episodeTitle }) as const,
   produceEpisodeRow: { role: 'button', name: 'Produce' },

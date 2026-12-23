@@ -503,7 +503,12 @@ export function makeNominalVideoFixtures(): VideoProfileFixtures {
   return {
     episode,
     composition: makeDefaultEpisodeComposition(),
-    settings: { episodesInProduction: 3 },
+    settings: {
+      episodesInProduction: 3,
+      seriesPlanReviewRounds: 3,
+      playbookMoveReviewRounds: 3,
+      episodeReviewRounds: 3,
+    },
     episodesByStatus: buildEpisodesByStatus(episode),
     episodeFields: [
       episodeField('hook_angle', 'Hook Angle', { filledBy: 'ai' }),
@@ -548,7 +553,12 @@ export function makeBoundaryVideoFixtures(): VideoProfileFixtures {
   return {
     episode: planned,
     composition: null,
-    settings: { episodesInProduction: 1 },
+    settings: {
+      episodesInProduction: 1,
+      seriesPlanReviewRounds: 3,
+      playbookMoveReviewRounds: 3,
+      episodeReviewRounds: 3,
+    },
     episodesByStatus: byStatus,
     episodeFields: [],
     episodeFieldValues: {},
@@ -635,7 +645,12 @@ export function makeStressVideoFixtures(): VideoProfileFixtures {
   return {
     episode: stressEpisode,
     composition: makeDefaultEpisodeComposition(),
-    settings: { episodesInProduction: 10 },
+    settings: {
+      episodesInProduction: 10,
+      seriesPlanReviewRounds: 3,
+      playbookMoveReviewRounds: 3,
+      episodeReviewRounds: 3,
+    },
     episodesByStatus: buildEpisodesByStatus(stressEpisode),
     episodeFields: [
       episodeField('hook_angle', 'Hook Angle', { filledBy: 'ai', kind: 'lines' }),

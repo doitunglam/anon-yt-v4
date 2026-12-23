@@ -16145,7 +16145,7 @@
     "/production/settings": {
       "get": {
         "operationId": "production.getSettings",
-        "summary": "Get production settings (episodes in production cap)",
+        "summary": "Get production settings (episodes in production and review rounds)",
         "responses": {
           "200": {
             "description": "OK",
@@ -16158,10 +16158,28 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 10
+                    },
+                    "seriesPlanReviewRounds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5
+                    },
+                    "playbookMoveReviewRounds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5
+                    },
+                    "episodeReviewRounds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5
                     }
                   },
                   "required": [
-                    "episodesInProduction"
+                    "episodesInProduction",
+                    "seriesPlanReviewRounds",
+                    "playbookMoveReviewRounds",
+                    "episodeReviewRounds"
                   ]
                 }
               }
@@ -16171,7 +16189,7 @@
       },
       "put": {
         "operationId": "production.updateSettings",
-        "summary": "Update the episodes-in-production cap and admit waiting episodes",
+        "summary": "Update the sent production settings and admit waiting episodes",
         "requestBody": {
           "required": true,
           "content": {
@@ -16183,11 +16201,23 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 10
+                  },
+                  "seriesPlanReviewRounds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "playbookMoveReviewRounds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "episodeReviewRounds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
                   }
-                },
-                "required": [
-                  "episodesInProduction"
-                ]
+                }
               }
             }
           }
@@ -16204,10 +16234,28 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 10
+                    },
+                    "seriesPlanReviewRounds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5
+                    },
+                    "playbookMoveReviewRounds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5
+                    },
+                    "episodeReviewRounds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5
                     }
                   },
                   "required": [
-                    "episodesInProduction"
+                    "episodesInProduction",
+                    "seriesPlanReviewRounds",
+                    "playbookMoveReviewRounds",
+                    "episodeReviewRounds"
                   ]
                 }
               }

@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { ChannelNotFoundError, type Channel } from '../../domain/channel.js';
 import { validateOutputPlan } from '../../domain/output-kinds.js';
 import { buildStartInput } from '../../domain/series-start-input.js';
+import { readProductionSettings } from './drizzle-production-settings.repository.js';
 import type {
   PlanRunIntent,
   PlanRunStarted,
@@ -272,7 +273,9 @@ export class DrizzleSeriesRepository implements SeriesRepository {
         status: ep.status,
       }));
 
+      const settings = await readProductionSettings(tx);
       const startInput = buildStartInput({
+        maxRounds: settings.seriesPlanReviewRounds,
         seriesId,
         channelId: channel.id,
         series: {

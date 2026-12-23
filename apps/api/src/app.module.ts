@@ -54,10 +54,8 @@ import {
   DrizzleWorkContextRepository,
 } from './infrastructure/db/drizzle-assistant.repository.js';
 import { DrizzleChannelRepository } from './infrastructure/db/drizzle-channel.repository.js';
-import {
-  DrizzleEpisodeRepository,
-  DrizzleProductionSettingsRepository,
-} from './infrastructure/db/drizzle-episode.repository.js';
+import { DrizzleEpisodeRepository } from './infrastructure/db/drizzle-episode.repository.js';
+import { DrizzleProductionSettingsRepository } from './infrastructure/db/drizzle-production-settings.repository.js';
 import { DrizzlePlaybookRepository } from './infrastructure/db/drizzle-playbook.repository.js';
 import { DrizzleRunRepository } from './infrastructure/db/drizzle-run.repository.js';
 import { DrizzleSeriesRepository } from './infrastructure/db/drizzle-series.repository.js';
@@ -350,6 +348,7 @@ import {
       provide: PLAYBOOK_SERVICE,
       inject: [
         PLAYBOOK_REPOSITORY,
+        PRODUCTION_SETTINGS_REPOSITORY,
         RUN_REPOSITORY,
         PLAYBOOK_JOB_QUEUE,
         EVENT_BUS,
@@ -358,6 +357,7 @@ import {
       ],
       useFactory: (
         playbookRepository: PlaybookRepository,
+        productionSettingsRepository: ProductionSettingsRepository,
         runRepository: RunRepository,
         playbookJobQueue: PlaybookJobQueue,
         eventBus: EventBus,
@@ -366,6 +366,7 @@ import {
       ) =>
         new PlaybookService({
           playbookRepository,
+          productionSettingsRepository,
           runRepository,
           playbookJobQueue,
           eventBus,

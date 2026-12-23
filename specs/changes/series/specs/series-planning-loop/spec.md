@@ -64,7 +64,7 @@ Layers: it, api-e2e, web-e2e
 - **v3 sources**: `[RULE-checklist-gate]`, `[DES-core-lists]`, `ai/harness/loop`
 - **Description**: `packages/domain-agent` implements the versioned `series-plan` `StateGraph` (`SERIES_PLAN_GRAPH_VERSION = "1.0.0"`) with a deterministic fake model (`SeriesPlannerModelPort`).
 - **MUST**:
-  - M1. The graph runs `draft` → `measure` → `review` and, while an item is unticked and `round < maxRounds` (default 3), `revise` → `measure` → `review`.
+  - M1. The graph runs `draft` → `measure` → `review` and, while an item is unticked and `round < maxRounds` (the owner's `seriesPlanReviewRounds`, default 3), `revise` → `measure` → `review`.
   - M2. The checklist is the channel's `series-plan` checklist, or `SERIES_PLAN_DEFAULT_CHECKLIST` when that is empty.
   - M3. Every round is recorded in `reviewRun.rounds`, in order, with `{ criterion, passed, note }` per item.
 - **MUST NOT**:

@@ -104,6 +104,9 @@ export const DIFF_FIELD_LABELS: Record<string, string> = {
   'move.variant': UI.moveUseVariantSelect.name,
   'episode.notes': UI.reworkNotesInput.name,
   'episode.episodesInProduction': UI.episodesInProductionInput.name,
+  'episode.seriesPlanReviewRounds': UI.seriesPlanReviewRoundsInput.name,
+  'episode.playbookMoveReviewRounds': UI.playbookMoveReviewRoundsInput.name,
+  'episode.episodeReviewRounds': UI.episodeReviewRoundsInput.name,
 };
 
 /**

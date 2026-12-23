@@ -124,9 +124,18 @@ function settingsApi(): ApiClient {
   return {
     ...base.client,
     production: {
-      getSettings: async () => ({ episodesInProduction: 2 }),
-      updateSettings: async (input: { episodesInProduction: number }) => ({
-        episodesInProduction: input.episodesInProduction,
+      getSettings: async () => ({
+        episodesInProduction: 2,
+        seriesPlanReviewRounds: 3,
+        playbookMoveReviewRounds: 3,
+        episodeReviewRounds: 3,
+      }),
+      updateSettings: async (input: object) => ({
+        episodesInProduction: 2,
+        seriesPlanReviewRounds: 3,
+        playbookMoveReviewRounds: 3,
+        episodeReviewRounds: 3,
+        ...input,
       }),
     },
   } as unknown as ApiClient;

@@ -9,11 +9,15 @@ Mirror new keys into `apps/web/src/shared/ui/lib/test-ids.ts` during the red/gre
 | Key                         | Form      | Value / scope                                                                    | Scenario                    |
 | --------------------------- | --------- | -------------------------------------------------------------------------------- | --------------------------- |
 | `settingsNav`               | role+name | link `Settings`, always enabled in sidebar, `aria-current="page"` on `/settings` | REQ-video-ui-001.S1         |
-| `settingsHeading`           | role+name | heading `Production settings` (`h1`), `/settings`                                | REQ-video-ui-009.S1         |
+| `settingsHeading`           | role+name | heading `Settings` (`h1`), `/settings`                                | REQ-video-ui-009.S1         |
 | `settingsInfoButton`        | role+name | button `About production settings`, click-open `(i)` explanation                 | REQ-video-ui-009.S1, 010.S3 |
 | `settingsLoading`           | testid    | `production-settings-loading`, settings loading skeleton                         | REQ-video-ui-009.S3         |
 | `settingsLoadError`         | testid    | `production-settings-error`, settings load error `Alert`                         | REQ-video-ui-009.S3         |
 | `episodesInProductionInput` | role+name | textbox `Episodes in production (1–10)`, Mantine `NumberInput` on `/settings`    | REQ-video-ui-009.S1, S2     |
+| `seriesPlanReviewRoundsInput` | role+name | textbox `Series plan review rounds (1–5)`, Mantine `NumberInput` on `/settings` | REQ-video-ui-009.S4 |
+| `playbookMoveReviewRoundsInput` | role+name | textbox `Playbook move review rounds (1–5)`, Mantine `NumberInput` on `/settings` | REQ-video-ui-009.S4 |
+| `episodeReviewRoundsInput` | role+name | textbox `Episode review rounds (1–5)`, Mantine `NumberInput` on `/settings` | REQ-video-ui-009.S4 |
+| `productionSettingsSection` | role+name | region `Production` on `/settings` | REQ-video-ui-009.S1 |
 | `saveSettingsButton`        | role+name | button `Save`, primary submit button on `/settings`                              | REQ-video-ui-009.S1, S2     |
 
 ## Series `Planned episodes` extension (`/channels/$channelId/series/$seriesId`)
