@@ -121,7 +121,7 @@ Design **mobile-first** (base styles target `320px–575px`; scale up with Manti
 `apps/web/src/routes/__root.tsx` renders Mantine `AppShell`:
 
 - `header={{ height: 56 }}` containing a mobile `Burger`, the brand icon without brand text, and a searchable `Channel` dropdown on every route. The route channel takes precedence over the persisted dropdown choice; stale choices show `Select channel`. Selection preserves detail/series page kind, or opens detail from Channels/Jobs. The header has no `h1`; each page owns one, visually hidden on channel detail. Below `sm` the dropdown shrinks and ellipsizes.
-- `navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }}` contains only page links (`Channels`, `Jobs`), never an open-channel sub-item; selecting a page closes mobile navigation.
+- `navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }}` contains only page links (`Channels`, `Jobs`), never an open-channel sub-item; selecting a page closes mobile navigation. Selected and hover colours in the sidebar run edge to edge, on desktop and in the phone menu: the navbar has no side padding, each row carries `md` side padding (its icon lines up with the header logo) and draws its focus ring inside itself.
 - `AppShell.Main` wraps `<Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>`.
 
 ### Main & Detail Pages = Summary Cards, Detail & Edit in an Overlay

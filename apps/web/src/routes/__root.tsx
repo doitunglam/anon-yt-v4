@@ -240,7 +240,9 @@ function RootLayout() {
       </AppShell.Header>
 
       <AppShell.Navbar
-        p="md"
+        // Vertical padding only: the rows own the side padding, so their selected and hover
+        // colours reach both edges of the sidebar (docs/ui-guide.md §3).
+        py="md"
         aria-label="Primary navigation"
         data-testid={TID.appNavbar}
         bg="var(--mantine-color-body)"
