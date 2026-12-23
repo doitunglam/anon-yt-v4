@@ -18,6 +18,15 @@ const ApiEnvSchema = z.object({
   MEDIA_DIR: z.string().min(1).default('./.media'),
   API_PORT: PortSchema,
   WEB_PORT: PortSchema,
+  WEB_ORIGIN: optionalNonEmptyString.refine((value) => {
+    if (value === undefined) return true;
+    try {
+      const url = new URL(value);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value;
+    } catch {
+      return false;
+    }
+  }, 'WEB_ORIGIN must be an HTTP(S) origin without a path'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
   WS_HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(15_000).max(30_000).default(25_000),
@@ -82,7 +91,9 @@ export function loadConfig(env?: NodeJS.ProcessEnv): ApiConfig {
     mediaDir: parsed.MEDIA_DIR,
     port: parsed.API_PORT,
     webPort: parsed.WEB_PORT,
-    corsOrigins: [`http://localhost:${parsed.WEB_PORT}`, `http://127.0.0.1:${parsed.WEB_PORT}`],
+    corsOrigins: parsed.WEB_ORIGIN
+      ? [parsed.WEB_ORIGIN]
+      : [`http://localhost:${parsed.WEB_PORT}`, `http://127.0.0.1:${parsed.WEB_PORT}`],
     databaseUrl: parsed.DATABASE_URL,
     redisUrl: parsed.REDIS_URL,
     wsHeartbeatIntervalMs: parsed.WS_HEARTBEAT_INTERVAL_MS,
