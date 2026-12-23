@@ -60,7 +60,7 @@ describe('NewItemDefaultsSection', () => {
     });
     renderWithProviders(<NewItemDefaultsSection />, { client });
 
-    expect(await screen.findByText('Settings are offline')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load defaults: Settings are offline')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 });

@@ -322,7 +322,7 @@ describe('ChannelDetailPage read states', () => {
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client });
 
     const alert = await screen.findByTestId(TID.channelLoadErrorAlert);
-    expect(alert).toHaveTextContent('Failed to load channel: API is unreachable');
+    expect(alert).toHaveTextContent('Could not load channel: API is unreachable');
     expect(alert).toHaveAttribute('role', 'alert');
     expect(screen.queryByTestId(TID.channelNotFoundAlert)).not.toBeInTheDocument();
   });

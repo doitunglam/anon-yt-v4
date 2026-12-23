@@ -304,14 +304,14 @@ export function JobDetailPage({
       </Card>
 
       {jobQuery.isError ? (
-        <Alert color="red" variant="light" title="Load failed" role="alert">
-          Failed to load job details: {errorMessage(jobQuery.error)}
+        <Alert color="red" variant="light" role="alert">
+          Could not load job: {errorMessage(jobQuery.error)}
         </Alert>
       ) : null}
 
       {cancelMutation.isError ? (
-        <Alert color="red" variant="light" title="Cancel failed" role="alert">
-          Failed to cancel job: {errorMessage(cancelMutation.error)}
+        <Alert color="red" variant="light" role="alert">
+          Could not cancel job: {errorMessage(cancelMutation.error)}
         </Alert>
       ) : null}
 
@@ -327,8 +327,8 @@ export function JobDetailPage({
           pending={approveMutation.isPending}
           error={
             approveMutation.isError ? (
-              <Alert color="red" variant="light" title="Decision failed" role="alert">
-                Failed to submit decision: {errorMessage(approveMutation.error)}
+              <Alert color="red" variant="light" role="alert">
+                Could not submit decision: {errorMessage(approveMutation.error)}
               </Alert>
             ) : null
           }

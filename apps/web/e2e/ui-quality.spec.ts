@@ -2174,7 +2174,7 @@ test('[UIC-D3] error alerts and error toasts state what failed and the server re
       await expect(alert).toBeVisible();
       await expect(alert).toHaveAttribute('role', 'alert');
       const text = (await alert.innerText()).trim();
-      expect(text).toContain('Failed to load channels');
+      expect(text).toContain('Could not load channels:');
       expect(text).toContain(listReason);
       expect(text).not.toMatch(/something went wrong/i);
     } finally {
@@ -2206,7 +2206,7 @@ test('[UIC-D3] error alerts and error toasts state what failed and the server re
       await expect(alert).toBeVisible();
       await expect(alert).toHaveAttribute('role', 'alert');
       const text = (await alert.innerText()).trim();
-      expect(text).toContain('Failed to load channel');
+      expect(text).toContain('Could not load channel:');
       expect(text).toContain(detailReason);
       expect(text).not.toMatch(/something went wrong/i);
     } finally {

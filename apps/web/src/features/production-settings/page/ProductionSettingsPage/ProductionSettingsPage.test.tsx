@@ -173,7 +173,7 @@ describe('ProductionSettingsPage', () => {
     await queryClient.invalidateQueries();
 
     const errorAlert = await screen.findByTestId(TID.settingsLoadError);
-    expect(errorAlert).toHaveTextContent('Settings unavailable');
+    expect(errorAlert).toHaveTextContent('Could not load settings: Settings unavailable');
 
     phase = 'loaded';
     await user.click(within(errorAlert).getByRole('button', { name: 'Retry' }));

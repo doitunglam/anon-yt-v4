@@ -69,9 +69,19 @@ const toastErrorWordingRules = [
   ]),
 ];
 
+/** Page and card errors read like the toasts: `Could not <verb> <object>: <reason>`. */
+const OLD_PAGE_ERROR_WORDING = String.raw`/Failed to [a-z]|(Load|Cancel|Decision) failed/`;
+const pageErrorWordingRules = ['JSXText[value', 'Literal[value', 'TemplateElement[value.raw'].map(
+  (node) => ({
+    selector: `${node}=${OLD_PAGE_ERROR_WORDING}]`,
+    message: 'Page errors read `Could not <verb> <object>: <reason>` (docs/ui-guide.md §6).',
+  }),
+);
+
 const webUiBaseRules = [
   ...colorLiteralRules,
   ...toastErrorWordingRules,
+  ...pageErrorWordingRules,
   {
     selector:
       ':matches(JSXOpeningElement[name.name="Drawer"], JSXOpeningElement[name.object.name="Drawer"]) > JSXAttribute[name.name="transitionProps"] Property[key.name="duration"][value.value=0]',

@@ -47,7 +47,7 @@ function ChannelNotFoundAlert(): ReactNode {
 function ChannelLoadErrorAlert({ reason }: { reason: string }): ReactNode {
   return (
     <Alert color="red" variant="light" data-testid={TID.channelLoadErrorAlert}>
-      Failed to load channel: {reason}
+      Could not load channel: {reason}
     </Alert>
   );
 }

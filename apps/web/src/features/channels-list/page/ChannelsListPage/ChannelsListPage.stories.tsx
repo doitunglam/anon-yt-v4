@@ -186,7 +186,7 @@ export const ErrorState = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
-      await canvas.findByText('Failed to load channels: API is unreachable'),
+      await canvas.findByText('Could not load channels: API is unreachable'),
     ).toBeInTheDocument();
     await expect(canvas.queryByTestId(TID.channelCard)).toBeNull();
   },

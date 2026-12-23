@@ -61,6 +61,32 @@ describe('eslint toast failure wording rule', () => {
     }
   });
 
+  it('rejects the old page error wording in text, strings and templates', async () => {
+    for (const source of [
+      `export const a = (reason: string) => <Text>Failed to load channel: {reason}</Text>;`,
+      `export const a = <Alert title="Load failed" />;`,
+      `export const a = <Alert title="Cancel failed" />;`,
+      `export const a = <Alert title="Decision failed" />;`,
+      `export const a = 'Failed to submit decision';`,
+      'export const a = (reason: string) => `Failed to cancel job: ${reason}`;',
+    ]) {
+      const messages = await lintMessages(source);
+      assert.ok(
+        messages.some((m) => /Could not <verb> <object>: <reason>/.test(m)),
+        `expected ${source} to be rejected, got: ${JSON.stringify(messages)}`,
+      );
+    }
+  });
+
+  it('accepts the page error wording and status labels', async () => {
+    const messages = await lintMessages(`
+      export const a = (reason: string) => <Text>Could not load channel: {reason}</Text>;
+      export const b = 'Build failed';
+      export const c = 'Saved, but refresh failed: offline';
+    `);
+    assert.deepEqual(messages, []);
+  });
+
   it('rejects bad or missing reportError prefixes', async () => {
     for (const call of [
       `reportError(err, 'Changes not saved')`,
