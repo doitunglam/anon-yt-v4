@@ -173,24 +173,47 @@ describe('CI workflow', () => {
     return out;
   }
 
-  it('triggers on pull requests and on pushes to develop and main only', () => {
+  it('triggers on pull requests and on pushes to develop, release/** and main only', () => {
     assert.match(workflow, /^on:\n {2}pull_request:/m);
-    assert.match(workflow, /^ {4}branches:\n {6}- develop\n {6}- main\n\n/m);
+    assert.match(workflow, /^ {4}branches:\n {6}- develop\n {6}- release\/\*\*\n {6}- main\n\n/m);
   });
 
-  it('runs all e2e layers in parallel jobs behind the original aggregate check', () => {
+  it('runs all e2e layers and the deploy smoke job in parallel behind the original aggregate check', () => {
     const byId = jobs();
     assert.match(byId.verify, /^ {8}run: pnpm verify$/m);
     assert.match(byId['e2e-api-web'], /^ {8}run: pnpm test:e2e:web /m);
     assert.match(byId['e2e-storybook-visual'], /run: pnpm test:storybook && pnpm test:visual/);
+    assert.ok(byId['deploy-smoke'], 'CI includes a deploy-smoke job');
+    assert.match(byId['deploy-smoke'], /docker build /);
+    assert.match(byId['deploy-smoke'], /docker-compose\.deploy\.yml/);
+    for (const probe of ['/health', '/version.json', 'text/html', '/channels', '/ws']) {
+      assert.ok(byId['deploy-smoke'].includes(probe), `deploy-smoke checks ${probe}`);
+    }
     // The merge rule names this check, so the whole line is pinned.
     assert.match(byId.e2e, /^ {4}name: e2e \(API \+ Playwright \+ Storybook \+ BackstopJS\)$/m);
     assert.match(byId.e2e, /if: always\(\)/);
-    assert.match(byId.e2e, /needs: \[e2e-api-web, e2e-storybook-visual\]/);
+    assert.match(byId.e2e, /needs: \[e2e-api-web, e2e-storybook-visual, deploy-smoke\]/);
     assert.match(
       byId.e2e,
-      /test "\$API_WEB_RESULT" = success && test "\$STORYBOOK_VISUAL_RESULT" = success/,
+      /test "\$API_WEB_RESULT" = success && test "\$STORYBOOK_VISUAL_RESULT" = success && test "\$DEPLOY_SMOKE_RESULT" = success/,
     );
+  });
+
+  it('scrubs workflow-level env vars from every docker compose call in deploy-smoke including teardown', () => {
+    const deployJob = jobs()['deploy-smoke'];
+    const composeLines = deployJob
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.includes('docker compose '));
+    assert.ok(composeLines.length >= 3, 'deploy-smoke runs compose up, logs, and down');
+    for (const line of composeLines) {
+      assert.match(
+        line,
+        /^env -i\b.*\bdocker compose\b/,
+        `every compose call must scrub workflow env with env -i: ${line}`,
+      );
+      assert.match(line, /--env-file "\$SMOKE_DIR\/ci\.env"/, `uses ci.env: ${line}`);
+    }
   });
 
   /** The shard numbers of the Playwright job's matrix. */

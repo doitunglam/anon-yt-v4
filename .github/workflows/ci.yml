@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - develop
+      - release/**
       - main
 
 # One run per ref: a new push to the same branch supersedes the run it replaced instead of
@@ -374,12 +375,126 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Preserve the branch-protection check name and require both independent jobs to succeed.
+  deploy-smoke:
+    name: deploy image and compose smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Build production image tagged by git tree hash
+        id: image
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          image="aio-ci:${tree}"
+          docker build --label "dev.aio.tree=${tree}" -t "$image" .
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Start compose deploy stack and run smoke checks
+        env:
+          APP_IMAGE: ${{ steps.image.outputs.image }}
+          EXPECTED_TREE: ${{ steps.image.outputs.tree }}
+          SMOKE_DIR: ${{ runner.temp }}/aio-ci-smoke
+        run: |
+          mkdir -p "$SMOKE_DIR"
+          cat > "$SMOKE_DIR/ci.env" <<EOF
+          COMPOSE_PROJECT_NAME=aio-ci
+          WEB_PUBLISH_PORT=4602
+          WEB_ORIGIN=http://127.0.0.1:4602
+          API_PORT=4101
+          WEB_PORT=8080
+          POSTGRES_USER=aio_ci
+          POSTGRES_PASSWORD=ci_smoke_password
+          POSTGRES_DB=aio_ci
+          DATABASE_URL=postgresql://aio_ci:ci_smoke_password@postgres:5432/aio_ci
+          REDIS_URL=redis://redis:6379/0
+          TTS_ADAPTER=fake
+          VIDEO_RENDERER=fake
+          OTEL_SDK_DISABLED=true
+          EOF
+          cat > "$SMOKE_DIR/version.json" <<EOF
+          {"env":"ci","branch":"ci","commit":"${GITHUB_SHA}","tree":"${EXPECTED_TREE}","deployedAt":"2026-01-01T00:00:00.000Z"}
+          EOF
+          env -i PATH="$PATH" HOME="$HOME" USER="${USER:-}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" DOCKER_HOST="${DOCKER_HOST:-}" DOCKER_CONFIG="${DOCKER_CONFIG:-}" APP_IMAGE="$APP_IMAGE" VERSION_FILE="$SMOKE_DIR/version.json" docker compose -p aio-ci -f docker-compose.deploy.yml --env-file "$SMOKE_DIR/ci.env" up -d
+          node --input-type=module <<'NODE'
+          const base = 'http://127.0.0.1:4602';
+          const expectedTree = process.env.EXPECTED_TREE;
+          const deadline = Date.now() + 90_000;
+          let ready = false;
+          while (Date.now() < deadline) {
+            try {
+              const r = await fetch(`${base}/health`);
+              if (r.ok) { ready = true; break; }
+            } catch {}
+            await new Promise((r) => setTimeout(r, 1000));
+          }
+          if (!ready) throw new Error('Timed out waiting for /health');
+
+          const versionRes = await fetch(`${base}/version.json`);
+          if (!versionRes.ok) throw new Error(`/version.json failed: ${versionRes.status}`);
+          const version = await versionRes.json();
+          if (version.tree !== expectedTree) throw new Error(`Unexpected tree: ${version.tree}`);
+
+          const deepRes = await fetch(`${base}/channels/smoke-check`, {
+            headers: { Accept: 'text/html' },
+          });
+          if (!deepRes.ok) throw new Error(`Deep link failed: ${deepRes.status}`);
+          const html = await deepRes.text();
+          if (!html.includes('<div id="root">')) throw new Error('Deep link did not return SPA index.html');
+          if (!(deepRes.headers.get('cache-control') || '').includes('no-store')) {
+            throw new Error(`index.html must not be cached: ${deepRes.headers.get('cache-control')}`);
+          }
+
+          const apiRes = await fetch(`${base}/channels`, {
+            headers: { Accept: 'application/json' },
+          });
+          if (!apiRes.ok) throw new Error(`API /channels failed: ${apiRes.status}`);
+          const apiBody = await apiRes.json();
+          if (!Array.isArray(apiBody)) throw new Error('API /channels did not return an array');
+
+          await new Promise((resolve, reject) => {
+            const ws = new WebSocket('ws://127.0.0.1:4602/ws');
+            const timer = setTimeout(() => {
+              ws.close();
+              reject(new Error('WebSocket upgrade timed out'));
+            }, 10_000);
+            ws.addEventListener('open', () => {
+              clearTimeout(timer);
+              ws.close();
+              resolve();
+            });
+            ws.addEventListener('error', (err) => {
+              clearTimeout(timer);
+              reject(new Error(`WebSocket upgrade failed: ${err.message || 'error'}`));
+            });
+          });
+          console.log('deploy-smoke passed');
+          NODE
+
+      - name: Tear down compose deploy stack
+        if: always()
+        env:
+          APP_IMAGE: ${{ steps.image.outputs.image || 'aio-ci:unknown' }}
+          SMOKE_DIR: ${{ runner.temp }}/aio-ci-smoke
+        run: |
+          if [ -f "$SMOKE_DIR/ci.env" ]; then
+            env -i PATH="$PATH" HOME="$HOME" USER="${USER:-}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" DOCKER_HOST="${DOCKER_HOST:-}" DOCKER_CONFIG="${DOCKER_CONFIG:-}" APP_IMAGE="$APP_IMAGE" VERSION_FILE="$SMOKE_DIR/version.json" docker compose -p aio-ci -f docker-compose.deploy.yml --env-file "$SMOKE_DIR/ci.env" logs --tail=50 || true
+            env -i PATH="$PATH" HOME="$HOME" USER="${USER:-}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" DOCKER_HOST="${DOCKER_HOST:-}" DOCKER_CONFIG="${DOCKER_CONFIG:-}" APP_IMAGE="$APP_IMAGE" VERSION_FILE="$SMOKE_DIR/version.json" docker compose -p aio-ci -f docker-compose.deploy.yml --env-file "$SMOKE_DIR/ci.env" down -v --remove-orphans || true
+          fi
+
+  # Preserve the branch-protection check name and require all independent jobs to succeed.
   e2e:
     name: e2e (API + Playwright + Storybook + BackstopJS)
     runs-on: ubuntu-latest
     if: always()
-    needs: [e2e-api-web, e2e-storybook-visual]
+    needs: [e2e-api-web, e2e-storybook-visual, deploy-smoke]
     permissions:
       pull-requests: write
     steps:
@@ -397,6 +512,7 @@ jobs:
           BACKSTOP_URL: ${{ needs.e2e-storybook-visual.outputs.backstop_url }}
           API_WEB_RESULT: ${{ needs.e2e-api-web.result }}
           STORYBOOK_VISUAL_RESULT: ${{ needs.e2e-storybook-visual.result }}
+          DEPLOY_SMOKE_RESULT: ${{ needs.deploy-smoke.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
           link() { if [ -n "$1" ]; then echo "[open report]($1)"; else echo "not published"; fi; }
@@ -406,12 +522,14 @@ jobs:
           |---|---|---|
           | e2e API and Playwright (3 shards) | $API_WEB_RESULT | Playwright shard 1: $(link "$PLAYWRIGHT_URL_1") · shard 2: $(link "$PLAYWRIGHT_URL_2") · shard 3: $(link "$PLAYWRIGHT_URL_3") |
           | Storybook and BackstopJS | $STORYBOOK_VISUAL_RESULT | Storybook tests: $(link "$STORYBOOK_TESTS_URL") · Built Storybook: $(link "$STORYBOOK_URL") · BackstopJS: $(link "$BACKSTOP_URL") |
+          | Deploy image and compose smoke | $DEPLOY_SMOKE_RESULT | — |
 
           Failures are also annotated on the changed files."
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body" --edit-last --create-if-none
 
-      - name: Require both e2e jobs
+      - name: Require all e2e jobs
         env:
           API_WEB_RESULT: ${{ needs.e2e-api-web.result }}
           STORYBOOK_VISUAL_RESULT: ${{ needs.e2e-storybook-visual.result }}
-        run: test "$API_WEB_RESULT" = success && test "$STORYBOOK_VISUAL_RESULT" = success
+          DEPLOY_SMOKE_RESULT: ${{ needs.deploy-smoke.result }}
+        run: test "$API_WEB_RESULT" = success && test "$STORYBOOK_VISUAL_RESULT" = success && test "$DEPLOY_SMOKE_RESULT" = success
