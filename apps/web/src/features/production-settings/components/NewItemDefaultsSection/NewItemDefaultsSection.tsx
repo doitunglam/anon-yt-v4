@@ -33,7 +33,7 @@ export function NewItemDefaultsSection() {
         ) : query.isError ? (
           <Alert color="red">
             <Stack align="flex-start">
-              {query.error.message}
+              {`Could not load defaults: ${query.error.message}`}
               <Button variant="default" onClick={() => void query.refetch()}>
                 Retry
               </Button>

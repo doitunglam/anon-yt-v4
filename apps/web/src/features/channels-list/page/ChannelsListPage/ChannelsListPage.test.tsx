@@ -608,7 +608,7 @@ describe('ChannelsListPage list states', () => {
     renderChannelsList(client);
 
     const alert = await screen.findByTestId(TID.channelsLoadErrorAlert);
-    expect(alert).toHaveTextContent('Failed to load channels: API is unreachable');
+    expect(alert).toHaveTextContent('Could not load channels: API is unreachable');
     expect(pageHeading()).toBeInTheDocument();
     expect(
       screen.queryByRole('heading', { level: 2, name: UI.channelsPageHeading.name }),

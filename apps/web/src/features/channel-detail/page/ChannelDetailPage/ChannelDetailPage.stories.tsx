@@ -360,7 +360,7 @@ export const LoadError = meta.story({
     const canvas = within(canvasElement);
 
     await expect(
-      await canvas.findByText('Failed to load channel: API is unreachable'),
+      await canvas.findByText('Could not load channel: API is unreachable'),
     ).toBeInTheDocument();
     await expect(canvas.queryByText('Channel not found')).toBeNull();
     await expect(queryById(canvas, UI.saveChannelChangesButton)).toBeNull();

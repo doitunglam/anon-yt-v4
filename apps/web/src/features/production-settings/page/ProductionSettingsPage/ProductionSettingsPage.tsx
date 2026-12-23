@@ -18,7 +18,7 @@ export function ProductionSettingsPage() {
       ) : settingsQuery.isError ? (
         <Alert data-testid={TID.settingsLoadError} color="red">
           <Stack>
-            {settingsQuery.error.message}
+            {`Could not load settings: ${settingsQuery.error.message}`}
             <Button variant="default" onClick={() => void settingsQuery.refetch()}>
               Retry
             </Button>

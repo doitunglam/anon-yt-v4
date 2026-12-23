@@ -43,13 +43,8 @@ export function ChannelsListSection({
       ) : null}
 
       {error ? (
-        <Alert
-          color="red"
-          variant="light"
-          title="Load failed"
-          data-testid={TID.channelsLoadErrorAlert}
-        >
-          Failed to load channels: {errorMessage(error)}
+        <Alert color="red" variant="light" data-testid={TID.channelsLoadErrorAlert}>
+          Could not load channels: {errorMessage(error)}
         </Alert>
       ) : null}
 

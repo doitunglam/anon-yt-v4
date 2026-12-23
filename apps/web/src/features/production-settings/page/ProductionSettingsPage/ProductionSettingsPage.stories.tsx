@@ -71,7 +71,7 @@ export const LoadError = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const alert = await canvas.findByTestId(TID.settingsLoadError);
-    await expect(alert).toHaveTextContent('Settings unavailable');
+    await expect(alert).toHaveTextContent('Could not load settings: Settings unavailable');
     await expect(within(alert).getByRole('button', { name: 'Retry' })).toBeEnabled();
   },
 });

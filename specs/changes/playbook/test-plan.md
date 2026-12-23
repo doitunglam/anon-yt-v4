@@ -163,7 +163,7 @@ Runs against the real API, worker, and web app on isolation-slot ports (configur
   6. **Version switch clears stale live events**: On a move with `v1` (`Approved`) and `v2` (`Building` with live SSE events), click `v1` in **Version History**.
 - **Expected results**:
   - Step 3–4: `tabA` shows `Move version rejected`, `v1` transitions to `Rejected` + `Idle`, and even after the in-flight worker step finishes, `v1` **stays `Rejected` + `Idle`** (never overwritten back to `Proposed` + `Ready`).
-  - Step 5: `tabB`'s stale action fails with `CONFLICT`, shows the persistent error toast (`Failed to …`), automatically re-reads `playbook.getMove`, and updates `tabB` to `Rejected` + `Idle` (removing stale **Approve**/**Reject** controls).
+  - Step 5: `tabB`'s stale action fails with `CONFLICT`, shows the persistent error toast (`Could not …: <reason>`), automatically re-reads `playbook.getMove`, and updates `tabB` to `Rejected` + `Idle` (removing stale **Approve**/**Reject** controls).
   - Step 6: Switching from `v2` (`Building`) to `v1` (`Approved`) immediately clears `v2`'s live steps panel.
 
 ---
@@ -180,12 +180,12 @@ Stories live beside each component and run headlessly via `@storybook/addon-vite
 | ------------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------- |
 | `Loading`                | Initial `playbook.listMoves` query pending (`Loading playbook moves…`)               | Asserts loading text is visible and Scene Need form is rendered                                   | `REQ-playbook-013.S1` |
 | `Empty`                  | Zero active moves (`No moves yet. Resolve a scene need above…`)                      | Asserts `"No moves yet"` message and enabled **Resolve Scene Need** button                        | `REQ-playbook-013.S2` |
-| `LoadError`              | `playbook.listMoves` rejects (`Failed to load playbook moves.`)                      | Asserts error text is visible                                                                     | `REQ-playbook-013.S1` |
+| `LoadError`              | `playbook.listMoves` rejects (`Could not load moves: <reason>`)                      | Asserts error text is visible                                                                     | `REQ-playbook-013.S1` |
 | `PopulatedMixedStatuses` | Approved (`v1`, `Approved`, `magnitude`) + Proposed (`v2`, `Proposed`, `mechanism`)  | Asserts cards, badges, slot/beat counts, and clicking **Inspect** calls `onSelectMove`            | `REQ-playbook-013.S1` |
 | `ResolvePendingDisabled` | `resolveSceneNeed` held pending (`Resolving…` disabled button + pending toast)       | Fills Intent/Feel, submits, asserts button disabled (`Resolving…`) and pending toast visible      | `REQ-playbook-013.S1` |
 | `ResolvePulledResult`    | Scene need resolved with `outcome: "pulled"` banner (`Pulled: Number Lands …`)       | Submits form, asserts `Scene need resolved` toast, pulled banner, and **Open Move** calls select  | `REQ-playbook-013.S1` |
 | `ResolveCreatedResult`   | Scene need resolved with `outcome: "created"` banner (`Created: … — build started`)  | Submits form, asserts `Scene need resolved` toast, created banner, and **Open Move** calls select | `REQ-playbook-013.S1` |
-| `ResolveErrorToast`      | `resolveSceneNeed` rejects (`Failed to resolve scene need: …` persistent error toast) | Submits form, asserts `.toast--error` persists and no result banner renders                       | `REQ-playbook-013.S1` |
+| `ResolveErrorToast`      | `resolveSceneNeed` rejects (`Could not resolve scene need: …` persistent error toast) | Submits form, asserts `.toast--error` persists and no result banner renders                       | `REQ-playbook-013.S1` |
 
 ### 3.2 `apps/web/src/features/playbook-detail/PlaybookDetailPage.stories.tsx`
 
