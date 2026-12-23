@@ -192,8 +192,28 @@ if (args[0] === 'rmi') {
   writeFileSync(fixturePath, JSON.stringify(fixture, null, 2));
   process.exit(0);
 }
+if (args[0] === 'inspect') {
+  const id = args[args.length - 1];
+  const byImg = fixture.servicesByImage?.[fixture.activeImage] ?? fixture.services;
+  const svc = (byImg ?? []).find((s) => s.ID === id || s.Name === id || s.Service === id);
+  process.stdout.write(String(svc?.RestartCount ?? 0) + '\\n');
+  process.exit(0);
+}
 if (args[0] === 'compose') {
   if (args.includes('ps')) {
+    if (args.includes('--format') && args.includes('json')) {
+      const defaults = [
+        { ID: 'c-postgres', Service: 'postgres', State: 'running', Health: 'healthy', ExitCode: 0, RestartCount: 0 },
+        { ID: 'c-redis', Service: 'redis', State: 'running', Health: 'healthy', ExitCode: 0, RestartCount: 0 },
+        { ID: 'c-migrate', Service: 'migrate', State: 'exited', Health: '', ExitCode: 0, RestartCount: 0 },
+        { ID: 'c-api', Service: 'api', State: 'running', Health: 'healthy', ExitCode: 0, RestartCount: 0 },
+        { ID: 'c-worker', Service: 'worker', State: 'running', Health: 'healthy', ExitCode: 0, RestartCount: 0 },
+        { ID: 'c-web', Service: 'web', State: 'running', Health: 'healthy', ExitCode: 0, RestartCount: 0 },
+      ];
+      const list = fixture.servicesByImage?.[fixture.activeImage] ?? fixture.services ?? defaults;
+      process.stdout.write(list.map((row) => JSON.stringify(row)).join('\\n') + '\\n');
+      process.exit(0);
+    }
     if (fixture.postgresRunning) process.stdout.write('postgres\\n');
     process.exit(0);
   }
@@ -229,17 +249,24 @@ process.exit(0);
       const lines = Object.entries(vars).map(([k, v]) => `${k}=${v}`);
       writeFileSync(envFile, `${lines.join('\n')}\n`);
     },
-    run(envName, extraEnv = {}) {
+    run(envName, extraEnv = {}, extraArgs = []) {
       return new Promise((resolve, reject) => {
-        const child = spawn(process.execPath, [DEPLOY_SCRIPT, envName, '--env-file', envFile], {
-          env: {
-            ...process.env,
-            PATH: `${binDir}:${process.env.PATH ?? ''}`,
-            DEPLOY_HEALTH_TIMEOUT_MS: '400',
-            DEPLOY_HEALTH_INTERVAL_MS: '25',
-            ...extraEnv,
-          },
-        });
+        const mergedEnv = {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH ?? ''}`,
+          DEPLOY_HEALTH_TIMEOUT_MS: '400',
+          DEPLOY_HEALTH_INTERVAL_MS: '25',
+          DEPLOY_SETTLE_MS: '25',
+          ...extraEnv,
+        };
+        for (const [k, v] of Object.entries(mergedEnv)) {
+          if (v === undefined) delete mergedEnv[k];
+        }
+        const child = spawn(
+          process.execPath,
+          [DEPLOY_SCRIPT, envName, '--env-file', envFile, ...extraArgs],
+          { env: mergedEnv },
+        );
         let stdout = '';
         let stderr = '';
         child.stdout.on('data', (chunk) => {
@@ -335,16 +362,15 @@ describe('scripts/deploy/deploy.mjs', () => {
     });
     cleanups.push(() => rmSync(env.root, { recursive: true, force: true }));
 
-    writeFileSync(
-      join(env.stateDir, 'version.json'),
-      JSON.stringify({
-        env: 'dev',
-        branch: 'develop',
-        commit: 'commit_prev_same_tree',
-        tree: 'tree_live_222',
-        deployedAt: '2026-12-23T00:00:00.000Z',
-      }),
-    );
+    const liveData = {
+      env: 'dev',
+      branch: 'develop',
+      commit: 'commit_prev_same_tree',
+      tree: 'tree_live_222',
+      deployedAt: '2026-12-23T00:00:00.000Z',
+    };
+    writeFileSync(join(env.stateDir, 'version.json'), JSON.stringify(liveData));
+    writeFileSync(join(env.stateDir, 'live.json'), JSON.stringify(liveData));
 
     env.writeEnv({
       DEPLOY_ENV: 'dev',
@@ -389,6 +415,7 @@ describe('scripts/deploy/deploy.mjs', () => {
       deployedAt: '2026-12-23T00:00:00.000Z',
     };
     writeFileSync(join(env.stateDir, 'version.json'), JSON.stringify(prevVersion));
+    writeFileSync(join(env.stateDir, 'live.json'), JSON.stringify(prevVersion));
 
     const server = await startHealthStub({
       healthy: () => env.readFixture().activeImage === 'aio-dev:tree_prev_111',
@@ -455,16 +482,15 @@ describe('scripts/deploy/deploy.mjs', () => {
     });
     cleanups.push(() => rmSync(env.root, { recursive: true, force: true }));
 
-    writeFileSync(
-      join(env.stateDir, 'version.json'),
-      JSON.stringify({
-        env: 'dev',
-        branch: 'develop',
-        commit: 'commit_6',
-        tree: 'tree_6',
-        deployedAt: '2026-12-23T06:00:00.000Z',
-      }),
-    );
+    const prevLive6 = {
+      env: 'dev',
+      branch: 'develop',
+      commit: 'commit_6',
+      tree: 'tree_6',
+      deployedAt: '2026-12-23T06:00:00.000Z',
+    };
+    writeFileSync(join(env.stateDir, 'version.json'), JSON.stringify(prevLive6));
+    writeFileSync(join(env.stateDir, 'live.json'), JSON.stringify(prevLive6));
     writeFileSync(
       join(env.stateDir, 'history.json'),
       JSON.stringify(['tree_6', 'tree_5', 'tree_4', 'tree_3', 'tree_2', 'tree_1']),
@@ -552,5 +578,363 @@ describe('scripts/deploy/deploy.mjs', () => {
     const res = await env.run('dev');
     assert.equal(res.status, 0, 'active lock exits cleanly without failing the timer');
     assert.equal(env.readCalls().length, 0, 'does not run git, gh, or docker while locked');
+  });
+
+  it('remembers a failed tree, prunes dumps on failure, logs once on skip, stays silent after, and retries with --retry', async () => {
+    const env = createFakeEnv({
+      commits: ['commit_bad'],
+      trees: { commit_bad: 'tree_bad_repeat' },
+      runs: [{ headSha: 'commit_bad', conclusion: 'success', event: 'push', databaseId: 30 }],
+      images: ['aio-dev:tree_prev_ok', 'aio-dev:tree_bad_repeat'],
+      postgresRunning: true,
+    });
+    cleanups.push(() => rmSync(env.root, { recursive: true, force: true }));
+
+    const prevLive = {
+      env: 'dev',
+      branch: 'develop',
+      commit: 'commit_prev_ok',
+      tree: 'tree_prev_ok',
+      deployedAt: '2026-12-23T00:00:00.000Z',
+    };
+    writeFileSync(join(env.stateDir, 'version.json'), JSON.stringify(prevLive));
+    writeFileSync(join(env.stateDir, 'live.json'), JSON.stringify(prevLive));
+
+    const dumpsDir = join(env.stateDir, 'dumps');
+    mkdirSync(dumpsDir, { recursive: true });
+    for (let i = 1; i <= 6; i += 1) {
+      writeFileSync(join(dumpsDir, `dev-20261223T0${i}0000Z-old_${i}.sql`), `-- dump ${i}\n`);
+    }
+
+    const server = await startHealthStub({
+      healthy: () => env.readFixture().activeImage === 'aio-dev:tree_prev_ok',
+      versionFile: join(env.stateDir, 'version.json'),
+    });
+    cleanups.push(() => server.close());
+
+    env.writeEnv({
+      DEPLOY_ENV: 'dev',
+      COMPOSE_PROJECT_NAME: 'aio-dev',
+      DEPLOY_BRANCH: 'develop',
+      DEPLOY_REPO_URL: 'https://example.invalid/repo.git',
+      DEPLOY_GITHUB_REPO: 'doitunglam/anon-yt-v4',
+      DEPLOY_STATE_DIR: env.stateDir,
+      WEB_PUBLISH_PORT: String(server.port),
+      WEB_ORIGIN: 'https://d-yts.pinekin.dev',
+      POSTGRES_USER: 'aio_dev',
+      POSTGRES_PASSWORD: 'secret',
+      POSTGRES_DB: 'aio_dev',
+      DATABASE_URL: 'postgresql://aio_dev:secret@postgres:5432/aio_dev',
+    });
+
+    // Run 1: fails, rolls back, records failed.json, and prunes dumps to 5.
+    const failRun = await env.run('dev');
+    assert.notEqual(failRun.status, 0);
+    const failed = JSON.parse(readFileSync(join(env.stateDir, 'failed.json'), 'utf8'));
+    assert.equal(failed.tree, 'tree_bad_repeat');
+    assert.match(failed.failedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.ok(failed.reason && failed.reason.length > 0, 'records failure reason');
+    assert.equal(
+      readdirSync(dumpsDir).filter((f) => f.startsWith('dev-')).length,
+      5,
+      'prunes dumps after failure too',
+    );
+
+    const callsAfterFail = env.readCalls().length;
+
+    // Run 2: skips failed tree with exactly one log line and zero docker calls.
+    const skipOnce = await env.run('dev');
+    assert.equal(skipOnce.status, 0);
+    assert.equal(skipOnce.stdout.trim().split('\n').length, 1, 'logs one line on first skip');
+    assert.match(skipOnce.stdout, /tree_bad_repeat/);
+    const callsRun2 = env.readCalls().slice(callsAfterFail);
+    assert.equal(
+      callsRun2.filter((c) => c.cmd === 'docker').length,
+      0,
+      'does not touch docker when skipping failed tree',
+    );
+
+    const callsAfterSkip1 = env.readCalls().length;
+
+    // Run 3: completely silent on subsequent skip.
+    const skipSilent = await env.run('dev');
+    assert.equal(skipSilent.status, 0);
+    assert.equal(skipSilent.stdout.trim(), '', 'silent on subsequent skips');
+    assert.equal(skipSilent.stderr.trim(), '', 'no stderr on subsequent skips');
+    assert.equal(
+      env
+        .readCalls()
+        .slice(callsAfterSkip1)
+        .filter((c) => c.cmd === 'docker').length,
+      0,
+    );
+
+    // Run 4: --retry clears the failed marker and attempts deployment again.
+    server.state.healthy = true;
+    const retryRun = await env.run('dev', {}, ['--retry']);
+    assert.equal(retryRun.status, 0, `--retry should deploy again, stderr: ${retryRun.stderr}`);
+    assert.equal(existsSync(join(env.stateDir, 'failed.json')), false, 'clears failed.json on success');
+    const live = JSON.parse(readFileSync(join(env.stateDir, 'live.json'), 'utf8'));
+    assert.equal(live.tree, 'tree_bad_repeat');
+  });
+
+  it('does not mark a failed first deployment as live', async () => {
+    const env = createFakeEnv({
+      commits: ['commit_first_bad'],
+      trees: { commit_first_bad: 'tree_first_bad' },
+      runs: [{ headSha: 'commit_first_bad', conclusion: 'success', event: 'push', databaseId: 40 }],
+      images: ['aio-dev:tree_first_bad'],
+      postgresRunning: false,
+    });
+    cleanups.push(() => rmSync(env.root, { recursive: true, force: true }));
+
+    const server = await startHealthStub({
+      healthy: false,
+      versionFile: join(env.stateDir, 'version.json'),
+    });
+    cleanups.push(() => server.close());
+
+    env.writeEnv({
+      DEPLOY_ENV: 'dev',
+      COMPOSE_PROJECT_NAME: 'aio-dev',
+      DEPLOY_BRANCH: 'develop',
+      DEPLOY_REPO_URL: 'https://example.invalid/repo.git',
+      DEPLOY_GITHUB_REPO: 'doitunglam/anon-yt-v4',
+      DEPLOY_STATE_DIR: env.stateDir,
+      WEB_PUBLISH_PORT: String(server.port),
+      WEB_ORIGIN: 'https://d-yts.pinekin.dev',
+      POSTGRES_USER: 'aio_dev',
+      POSTGRES_PASSWORD: 'secret',
+      POSTGRES_DB: 'aio_dev',
+      DATABASE_URL: 'postgresql://aio_dev:secret@postgres:5432/aio_dev',
+    });
+
+    const first = await env.run('dev');
+    assert.notEqual(first.status, 0, 'failed first deployment exits non-zero');
+    assert.equal(
+      existsSync(join(env.stateDir, 'live.json')),
+      false,
+      'live.json is not written on a failed first deployment',
+    );
+
+    // Clearing failed.json via --retry must attempt deployment (not skip as already live).
+    server.state.healthy = true;
+    const retry = await env.run('dev', {}, ['--retry']);
+    assert.equal(retry.status, 0, `retry after failed first deploy succeeds: ${retry.stderr}`);
+    const live = JSON.parse(readFileSync(join(env.stateDir, 'live.json'), 'utf8'));
+    assert.equal(live.tree, 'tree_first_bad');
+  });
+
+  it('checks out the target commit even when reusing an image, and checks out the previous commit on rollback', async () => {
+    const env = createFakeEnv({
+      commits: ['commit_reused_bad'],
+      trees: { commit_reused_bad: 'tree_reused_bad' },
+      runs: [{ headSha: 'commit_reused_bad', conclusion: 'success', event: 'push', databaseId: 50 }],
+      images: ['aio-dev:tree_prev_50', 'aio-dev:tree_reused_bad'],
+      postgresRunning: true,
+    });
+    cleanups.push(() => rmSync(env.root, { recursive: true, force: true }));
+
+    const prevLive = {
+      env: 'dev',
+      branch: 'develop',
+      commit: 'commit_prev_50',
+      tree: 'tree_prev_50',
+      deployedAt: '2026-12-23T00:00:00.000Z',
+    };
+    writeFileSync(join(env.stateDir, 'version.json'), JSON.stringify(prevLive));
+    writeFileSync(join(env.stateDir, 'live.json'), JSON.stringify(prevLive));
+
+    const server = await startHealthStub({
+      healthy: () => env.readFixture().activeImage === 'aio-dev:tree_prev_50',
+      versionFile: join(env.stateDir, 'version.json'),
+    });
+    cleanups.push(() => server.close());
+
+    env.writeEnv({
+      DEPLOY_ENV: 'dev',
+      COMPOSE_PROJECT_NAME: 'aio-dev',
+      DEPLOY_BRANCH: 'develop',
+      DEPLOY_REPO_URL: 'https://example.invalid/repo.git',
+      DEPLOY_GITHUB_REPO: 'doitunglam/anon-yt-v4',
+      DEPLOY_STATE_DIR: env.stateDir,
+      WEB_PUBLISH_PORT: String(server.port),
+      WEB_ORIGIN: 'https://d-yts.pinekin.dev',
+      POSTGRES_USER: 'aio_dev',
+      POSTGRES_PASSWORD: 'secret',
+      POSTGRES_DB: 'aio_dev',
+      DATABASE_URL: 'postgresql://aio_dev:secret@postgres:5432/aio_dev',
+    });
+
+    const res = await env.run('dev');
+    assert.notEqual(res.status, 0);
+
+    const checkouts = env
+      .readCalls()
+      .filter((c) => c.cmd === 'git' && c.args.includes('checkout'))
+      .map((c) => c.args[c.args.length - 1]);
+    assert.deepEqual(
+      checkouts,
+      ['commit_reused_bad', 'commit_prev_50'],
+      'checks out target commit before deploy and previous commit before rollback',
+    );
+  });
+
+  it('fails and rolls back when worker restarts or migrate did not exit 0 even if /health returns 200', async () => {
+    const healthyServices = [
+      { ID: 'c-postgres', Service: 'postgres', State: 'running', Health: 'healthy', ExitCode: 0, RestartCount: 0 },
+      { ID: 'c-redis', Service: 'redis', State: 'running', Health: 'healthy', ExitCode: 0, RestartCount: 0 },
+      { ID: 'c-migrate', Service: 'migrate', State: 'exited', Health: '', ExitCode: 0, RestartCount: 0 },
+      { ID: 'c-api', Service: 'api', State: 'running', Health: 'healthy', ExitCode: 0, RestartCount: 0 },
+      { ID: 'c-worker', Service: 'worker', State: 'running', Health: 'healthy', ExitCode: 0, RestartCount: 0 },
+      { ID: 'c-web', Service: 'web', State: 'running', Health: 'healthy', ExitCode: 0, RestartCount: 0 },
+    ];
+    const brokenWorkerServices = healthyServices.map((s) =>
+      s.Service === 'worker' ? { ...s, State: 'running', Health: 'unhealthy', RestartCount: 2 } : s,
+    );
+
+    const env = createFakeEnv({
+      commits: ['commit_bad_worker'],
+      trees: { commit_bad_worker: 'tree_bad_worker' },
+      runs: [{ headSha: 'commit_bad_worker', conclusion: 'success', event: 'push', databaseId: 60 }],
+      images: ['aio-dev:tree_good_worker', 'aio-dev:tree_bad_worker'],
+      postgresRunning: true,
+      servicesByImage: {
+        'aio-dev:tree_bad_worker': brokenWorkerServices,
+        'aio-dev:tree_good_worker': healthyServices,
+      },
+    });
+    cleanups.push(() => rmSync(env.root, { recursive: true, force: true }));
+
+    const prevLive = {
+      env: 'dev',
+      branch: 'develop',
+      commit: 'commit_good_worker',
+      tree: 'tree_good_worker',
+      deployedAt: '2026-12-23T00:00:00.000Z',
+    };
+    writeFileSync(join(env.stateDir, 'version.json'), JSON.stringify(prevLive));
+    writeFileSync(join(env.stateDir, 'live.json'), JSON.stringify(prevLive));
+
+    // /health always returns 200 (API and web are fine), only the worker is broken.
+    const server = await startHealthStub({
+      healthy: true,
+      versionFile: join(env.stateDir, 'version.json'),
+    });
+    cleanups.push(() => server.close());
+
+    env.writeEnv({
+      DEPLOY_ENV: 'dev',
+      COMPOSE_PROJECT_NAME: 'aio-dev',
+      DEPLOY_BRANCH: 'develop',
+      DEPLOY_REPO_URL: 'https://example.invalid/repo.git',
+      DEPLOY_GITHUB_REPO: 'doitunglam/anon-yt-v4',
+      DEPLOY_STATE_DIR: env.stateDir,
+      WEB_PUBLISH_PORT: String(server.port),
+      WEB_ORIGIN: 'https://d-yts.pinekin.dev',
+      POSTGRES_USER: 'aio_dev',
+      POSTGRES_PASSWORD: 'secret',
+      POSTGRES_DB: 'aio_dev',
+      DATABASE_URL: 'postgresql://aio_dev:secret@postgres:5432/aio_dev',
+    });
+
+    const res = await env.run('dev');
+    assert.notEqual(res.status, 0, 'must fail when worker is unhealthy/restarting');
+    assert.equal(
+      env.readFixture().activeImage,
+      'aio-dev:tree_good_worker',
+      'rolls back to previous healthy image',
+    );
+    const live = JSON.parse(readFileSync(join(env.stateDir, 'live.json'), 'utf8'));
+    assert.equal(live.tree, 'tree_good_worker');
+  });
+
+  it('never reuses aio-ci or aio-deploytest images, only aio-dev or aio-stg', async () => {
+    const env = createFakeEnv({
+      commits: ['commit_untrusted_img'],
+      trees: { commit_untrusted_img: 'tree_untrusted_70' },
+      runs: [{ headSha: 'commit_untrusted_img', conclusion: 'success', event: 'push', databaseId: 70 }],
+      images: ['aio-deploytest:tree_untrusted_70', 'aio-ci:tree_untrusted_70'],
+      postgresRunning: false,
+    });
+    cleanups.push(() => rmSync(env.root, { recursive: true, force: true }));
+
+    const server = await startHealthStub({
+      healthy: true,
+      versionFile: join(env.stateDir, 'version.json'),
+    });
+    cleanups.push(() => server.close());
+
+    env.writeEnv({
+      DEPLOY_ENV: 'dev',
+      COMPOSE_PROJECT_NAME: 'aio-dev',
+      DEPLOY_BRANCH: 'develop',
+      DEPLOY_REPO_URL: 'https://example.invalid/repo.git',
+      DEPLOY_GITHUB_REPO: 'doitunglam/anon-yt-v4',
+      DEPLOY_STATE_DIR: env.stateDir,
+      WEB_PUBLISH_PORT: String(server.port),
+      WEB_ORIGIN: 'https://d-yts.pinekin.dev',
+      POSTGRES_USER: 'aio_dev',
+      POSTGRES_PASSWORD: 'secret',
+      POSTGRES_DB: 'aio_dev',
+      DATABASE_URL: 'postgresql://aio_dev:secret@postgres:5432/aio_dev',
+    });
+
+    const res = await env.run('dev');
+    assert.equal(res.status, 0, `expected exit 0, stderr: ${res.stderr}`);
+    const calls = env.readCalls();
+    assert.equal(
+      calls.filter((c) => c.cmd === 'docker' && c.args[0] === 'tag').length,
+      0,
+      'must not tag aio-deploytest or aio-ci images',
+    );
+    assert.equal(
+      calls.filter((c) => c.cmd === 'docker' && c.args[0] === 'build').length,
+      1,
+      'builds a fresh aio-dev image instead of reusing untrusted test images',
+    );
+  });
+
+  it('treats GH_TOKEN as optional and keeps env examples free of placeholder GH_TOKEN with loopback staging origin', async () => {
+    const devExample = readFileSync(join(REPO, 'deploy/dev.env.example'), 'utf8');
+    const stgExample = readFileSync(join(REPO, 'deploy/stg.env.example'), 'utf8');
+    assert.doesNotMatch(devExample, /^GH_TOKEN=/m, 'dev.env.example must not set active placeholder GH_TOKEN');
+    assert.doesNotMatch(stgExample, /^GH_TOKEN=/m, 'stg.env.example must not set active placeholder GH_TOKEN');
+    assert.match(stgExample, /^WEB_ORIGIN=http:\/\/127\.0\.0\.1:4802$/m, 'stg.env.example uses loopback origin');
+
+    const env = createFakeEnv({
+      commits: ['commit_no_token'],
+      trees: { commit_no_token: 'tree_no_token' },
+      runs: [{ headSha: 'commit_no_token', conclusion: 'success', event: 'push', databaseId: 80 }],
+      images: ['aio-dev:tree_no_token'],
+      postgresRunning: false,
+    });
+    cleanups.push(() => rmSync(env.root, { recursive: true, force: true }));
+
+    const server = await startHealthStub({
+      healthy: true,
+      versionFile: join(env.stateDir, 'version.json'),
+    });
+    cleanups.push(() => server.close());
+
+    env.writeEnv({
+      DEPLOY_ENV: 'dev',
+      COMPOSE_PROJECT_NAME: 'aio-dev',
+      DEPLOY_BRANCH: 'develop',
+      DEPLOY_REPO_URL: 'https://example.invalid/repo.git',
+      DEPLOY_GITHUB_REPO: 'doitunglam/anon-yt-v4',
+      DEPLOY_STATE_DIR: env.stateDir,
+      WEB_PUBLISH_PORT: String(server.port),
+      WEB_ORIGIN: 'https://d-yts.pinekin.dev',
+      POSTGRES_USER: 'aio_dev',
+      POSTGRES_PASSWORD: 'secret',
+      POSTGRES_DB: 'aio_dev',
+      DATABASE_URL: 'postgresql://aio_dev:secret@postgres:5432/aio_dev',
+    });
+
+    const res = await env.run('dev', { GH_TOKEN: undefined });
+    assert.equal(res.status, 0);
+    const ghCall = env.readCalls().find((c) => c.cmd === 'gh');
+    assert.equal(ghCall?.token, '', 'does not inject a GH_TOKEN when omitted');
   });
 });
