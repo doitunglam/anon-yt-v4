@@ -82,11 +82,7 @@ export const TERMINAL_EVENT_TYPES = new Set<AgentEvent['type']>([
   'cancelled',
 ]);
 
-export const TERMINAL_RUN_STATUSES = new Set<JobStatus>([
-  'completed',
-  'failed',
-  'cancelled',
-]);
+export const TERMINAL_RUN_STATUSES = new Set<JobStatus>(['completed', 'failed', 'cancelled']);
 
 export function isTerminalEvent(event: AgentEvent): boolean {
   return TERMINAL_EVENT_TYPES.has(event.type);

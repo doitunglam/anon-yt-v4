@@ -92,10 +92,11 @@ describe('Run list', () => {
     );
     for (const title of ['First', 'Second']) {
       const seriesId = randomUUID();
-      await database.pool.query(
-        `INSERT INTO series (id, channel_id, title) VALUES ($1, $2, $3)`,
-        [seriesId, channelId, title],
-      );
+      await database.pool.query(`INSERT INTO series (id, channel_id, title) VALUES ($1, $2, $3)`, [
+        seriesId,
+        channelId,
+        title,
+      ]);
       await database.pool.query(
         `INSERT INTO runs (id, kind, series_id, status, prompt) VALUES ($1, 'series_plan', $2, 'completed', 'p')`,
         [randomUUID(), seriesId],

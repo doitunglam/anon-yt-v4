@@ -49,11 +49,15 @@ describe('Jobs say what they work on', () => {
       channelName: 'Money Channel',
       seriesTitle: 'Rates Series',
     });
-    await seedEpisode(e2e, { channelId, seriesId }, {
-      id: 'ep_subject',
-      title: 'Why rates rise',
-      status: 'planned',
-    });
+    await seedEpisode(
+      e2e,
+      { channelId, seriesId },
+      {
+        id: 'ep_subject',
+        title: 'Why rates rise',
+        status: 'planned',
+      },
+    );
     const { runId } = await produceEpisode(e2e, 'ep_subject');
 
     expect(await readJob(runId)).toMatchObject({
