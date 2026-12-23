@@ -1,0 +1,341 @@
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Badge,
+  Button,
+  FocusTrap,
+  Group,
+  Loader,
+  SimpleGrid,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+} from '@mantine/core';
+import type { ChannelDetail } from '@aio/contract';
+import { EditorModal, EditorModalFooter, LanguageSelect } from '../../../../shared/ui';
+import { TID, UI } from '../../../../shared/ui';
+import { AttributeTable } from '../../components/AttributeTable';
+import { keepFocusedInView } from '../../model/channelDetailForm';
+import { plural } from '../../model/channelDetailLabels';
+import { TOUCH, TOUCH_INPUT } from '../../model/touch';
+import type { ChannelWrites } from '../../hooks/useChannelWrites';
+import { useDescriptionEditor } from '../../hooks/useDescriptionEditor';
+import type { PassivePlanCommit } from '../../hooks/usePassivePlanCommit';
+import { EDITOR_FORM } from '../editorForm';
+
+export interface EditChannelModalProps {
+  channel: ChannelDetail;
+  opened: boolean;
+  writePending: boolean;
+  writes: ChannelWrites;
+  passive: PassivePlanCommit;
+  /** Optional channel field key to focus inside `Channel fields` when opening via `Add value`. */
+  focusFieldKey?: string | null;
+  onFocusFieldHandled?: () => void;
+  /** Closes the drawer for real: no draft is left to discard. */
+  onClose: () => void;
+}
+
+interface BasicsInputHandlers {
+  onChange: (event: unknown) => void;
+  onFocus: () => void;
+  onBlur: () => void;
+}
+
+interface EditChannelBasicsProps {
+  name: string;
+  language: string;
+  description: string;
+  nameChangedElsewhere: boolean;
+  languageChangedElsewhere: boolean;
+  descriptionChangedElsewhere: boolean;
+  writePending: boolean;
+  getInputHandlers: (key: 'name' | 'language' | 'description') => BasicsInputHandlers;
+}
+
+function ChangedElsewhereBadge(): ReactNode {
+  return (
+    <Badge
+      variant="light"
+      color="yellow"
+      radius="sm"
+      tt="none"
+      data-testid={TID.changedElsewhereBadge}
+    >
+      Changed elsewhere
+    </Badge>
+  );
+}
+
+const EditChannelBasics = memo(function EditChannelBasics({
+  name,
+  language,
+  description,
+  nameChangedElsewhere,
+  languageChangedElsewhere,
+  descriptionChangedElsewhere,
+  writePending,
+  getInputHandlers,
+}: EditChannelBasicsProps): ReactNode {
+  const nameHandlers = getInputHandlers('name');
+  const languageHandlers = getInputHandlers('language');
+  const descriptionHandlers = getInputHandlers('description');
+
+  return (
+    <Stack gap="sm">
+      <Title order={3} size="h5">
+        Basics
+      </Title>
+      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <Stack gap="xs" data-testid={TID.formFieldWrapper}>
+          <TextInput
+            label={UI.channelDetailNameInput.name}
+            value={name}
+            readOnly={writePending}
+            onChange={nameHandlers.onChange}
+            onFocus={nameHandlers.onFocus}
+            onBlur={nameHandlers.onBlur}
+            required
+            {...TOUCH}
+            {...TOUCH_INPUT}
+          />
+          {nameChangedElsewhere ? <ChangedElsewhereBadge /> : null}
+        </Stack>
+        <Stack gap="xs" data-testid={TID.formFieldWrapper}>
+          <LanguageSelect
+            label={UI.channelDetailLanguageInput.name}
+            value={language}
+            readOnly={writePending}
+            onChange={languageHandlers.onChange}
+            onFocus={languageHandlers.onFocus}
+            onBlur={languageHandlers.onBlur}
+            required
+            {...TOUCH}
+            {...TOUCH_INPUT}
+          />
+          {languageChangedElsewhere ? <ChangedElsewhereBadge /> : null}
+        </Stack>
+      </SimpleGrid>
+
+      <Stack gap="xs" data-testid={TID.formFieldWrapper}>
+        <Textarea
+          label={UI.channelDetailDescriptionInput.name}
+          value={description}
+          readOnly={writePending}
+          onChange={descriptionHandlers.onChange}
+          onFocus={descriptionHandlers.onFocus}
+          onBlur={descriptionHandlers.onBlur}
+          autosize
+          minRows={3}
+          {...TOUCH}
+          {...TOUCH_INPUT}
+        />
+        {descriptionChangedElsewhere ? <ChangedElsewhereBadge /> : null}
+      </Stack>
+    </Stack>
+  );
+});
+
+/**
+ * The unified editor for a channel's `Basics` and `Channel fields` (`RULE-edit-in-modal`,
+ * `RULE-attribute-table`, REQ-channel-032, REQ-channel-033, REQ-channel-019).
+ *
+ * Basics (`Channel name`, `Language`, `Description`) and inline `Channel fields` (`AttributeTable`
+ * in `'channel'` mode) share one `<form>` and one save bar showing `No changes` / `N unsaved
+ * changes`. A confirmed save closes the editor, settles `Channel saved` on the page and updates the
+ * profile header; a refused or partial one keeps it open with the draft. Closing with dirty drafts
+ * swaps the footer in place to `Discard changes` / `Keep editing`; nothing closes it while a save
+ * runs.
+ */
+export function EditChannelModal({
+  channel,
+  opened,
+  writePending,
+  writes,
+  passive,
+  focusFieldKey = null,
+  onFocusFieldHandled,
+  onClose,
+}: EditChannelModalProps): ReactNode {
+  const editor = useDescriptionEditor(channel, channel.id, writes, passive);
+  const inputPropsRef = useRef(editor.inputProps);
+  inputPropsRef.current = editor.inputProps;
+  const getInputHandlers = useCallback(
+    (key: 'name' | 'language' | 'description'): BasicsInputHandlers => ({
+      onChange: (event) => inputPropsRef.current(key).onChange(event),
+      onFocus: () => inputPropsRef.current(key).onFocus(),
+      onBlur: () => inputPropsRef.current(key).onBlur(),
+    }),
+    [],
+  );
+
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const lastFocusedKeyRef = useRef<string | null>(null);
+  const discardedRef = useRef(false);
+
+  // A discarded draft is dropped on the next opening, never while the drawer is still leaving.
+  // Declared before the focus effect, which looks for the row in the reset draft.
+  useEffect(() => {
+    if (!opened) return;
+    setConfirmDiscard(false);
+    if (!discardedRef.current) return;
+    discardedRef.current = false;
+    editor.reset();
+  }, [opened]);
+
+  useEffect(() => {
+    if (!opened || !focusFieldKey) {
+      lastFocusedKeyRef.current = null;
+      return;
+    }
+    if (lastFocusedKeyRef.current === focusFieldKey) return;
+    lastFocusedKeyRef.current = focusFieldKey;
+    editor.focusFieldValue(focusFieldKey);
+    onFocusFieldHandled?.();
+  }, [opened, focusFieldKey, editor, onFocusFieldHandled]);
+
+  const requestClose = () => {
+    if (writePending) return;
+    if (editor.isDirty()) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  };
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (writePending) return;
+    if (!(await editor.save())) return;
+    // Straight to `onClose`: the draft in this closure is the one just saved, not a dirty one.
+    onClose();
+  };
+
+  const discardAndClose = () => {
+    discardedRef.current = true;
+    onClose();
+  };
+
+  const keepEditing = () => setConfirmDiscard(false);
+
+  return (
+    <EditorModal
+      opened={opened}
+      onClose={requestClose}
+      title={UI.editChannelModal.name}
+      closeLabel="Close edit channel"
+      size="xl"
+    >
+      <form
+        className={EDITOR_FORM.form}
+        onSubmit={handleSubmit}
+        onFocusCapture={(event) => keepFocusedInView(event.target)}
+      >
+        <Stack gap="lg">
+          {!focusFieldKey ? <FocusTrap.InitialFocus /> : null}
+
+          <EditChannelBasics
+            name={editor.draftOf('name')}
+            language={editor.draftOf('language')}
+            description={editor.draftOf('description')}
+            nameChangedElsewhere={editor.changedElsewhere('name')}
+            languageChangedElsewhere={editor.changedElsewhere('language')}
+            descriptionChangedElsewhere={editor.changedElsewhere('description')}
+            writePending={writePending}
+            getInputHandlers={getInputHandlers}
+          />
+
+          <Stack gap="sm">
+            <Title order={3} size="h5">
+              Channel fields
+            </Title>
+            <AttributeTable
+              mode="channel"
+              ariaLabel="Channel fields"
+              rows={editor.rows}
+              definitions={channel.fieldDefinitions}
+              reorderedIds={editor.reorderedIds}
+              errors={editor.rowErrors}
+              suggestions={editor.suggestions}
+              nicheLabel={editor.nicheLabel}
+              readOnly={writePending}
+              focusRequest={editor.focusRequest}
+              onUpdateRow={editor.updateRow}
+              onMoveRow={editor.moveRow}
+              onDuplicateRow={editor.duplicateRow}
+              onRemoveRow={editor.removeRow}
+              onUndoRemove={editor.undoRemoveRow}
+              onAddRow={editor.addRow}
+              onAddSuggestion={editor.restoreOrAddPreset}
+              changedElsewhereIds={editor.changedElsewhereIds}
+              conflict={editor.conflict}
+              loadingLatest={editor.loadingLatest}
+              onLoadLatest={editor.loadLatest}
+            />
+          </Stack>
+
+          {confirmDiscard ? (
+            <EditorModalFooter key="confirm-discard">
+              <Text size="sm" fw={600}>
+                {`Discard ${plural(editor.dirtyCount, 'unsaved change')}?`}
+              </Text>
+              <Group gap="sm" wrap="wrap">
+                <Button type="button" variant="default" onClick={keepEditing} {...TOUCH}>
+                  {UI.keepEditingButton.name}
+                </Button>
+                <Button
+                  type="button"
+                  variant="filled"
+                  color="red"
+                  onClick={discardAndClose}
+                  {...TOUCH}
+                >
+                  {UI.discardChangesButton.name}
+                </Button>
+              </Group>
+            </EditorModalFooter>
+          ) : (
+            <EditorModalFooter key="save-cancel">
+              {editor.dirtyCount > 0 ? (
+                <Group gap="xs" align="center" wrap="nowrap">
+                  <Text component="span" aria-hidden="true" className={EDITOR_FORM.dirtyDot} />
+                  <Text size="sm" c="dimmed" className={EDITOR_FORM.tabularNums}>
+                    {plural(editor.dirtyCount, 'unsaved change')}
+                  </Text>
+                </Group>
+              ) : (
+                <Text size="sm" c="dimmed">
+                  No changes
+                </Text>
+              )}
+
+              <Group gap="sm" wrap="wrap">
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={requestClose}
+                  disabled={writePending}
+                  {...TOUCH}
+                >
+                  {UI.cancelDeleteButton.name}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="filled"
+                  disabled={!writePending && editor.dirtyCount === 0}
+                  leftSection={writePending ? <Loader size="xs" color="currentColor" /> : undefined}
+                  aria-busy={writePending}
+                  aria-disabled={writePending}
+                  {...TOUCH}
+                >
+                  {UI.saveChannelChangesButton.name}
+                </Button>
+              </Group>
+            </EditorModalFooter>
+          )}
+        </Stack>
+      </form>
+    </EditorModal>
+  );
+}

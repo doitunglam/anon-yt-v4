@@ -1,0 +1,14 @@
+diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/CheckListTable.tsx b/apps/web/src/features/channel-detail/components/AttributeTable/CheckListTable.tsx
+index f58c601..3a6ab7d 100644
+--- a/apps/web/src/features/channel-detail/components/AttributeTable/CheckListTable.tsx
++++ b/apps/web/src/features/channel-detail/components/AttributeTable/CheckListTable.tsx
+@@ -27,7 +27,8 @@ export function CheckListTable({ values, readOnly, onChange }: CheckListTablePro
+   const ids = idsRef.current;
+ 
+   const handleDragEnd = ({ source, destination }: DropResult) => {
+-    if (!destination || destination.index === source.index) return;
++    // Fault: a check row never moves, by drag or by the grip's arrow keys (D11 regression).
++    if (!destination || destination.index === source.index || values.length > 0) return;
+     const next = [...values];
+     const [moved] = next.splice(source.index, 1);
+     next.splice(destination.index, 0, moved!);

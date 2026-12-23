@@ -1,10 +1,11 @@
 {
+  "//": "Editor and typecheck project: src, e2e tests and tool configs. The emitted build uses tsconfig.build.json.",
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "dist",
+    "rootDir": ".",
+    "noEmit": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
   },
-  "include": ["src"]
+  "include": ["src", "test", "*.ts"]
 }

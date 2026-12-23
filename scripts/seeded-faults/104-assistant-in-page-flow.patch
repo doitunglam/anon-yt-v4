@@ -1,0 +1,28 @@
+diff --git a/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.module.css b/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.module.css
+--- a/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.module.css
++++ b/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.module.css
+@@ -5,7 +5,7 @@
+  * scrolls. Below `sm` it covers the page.
+  */
+ .panel.panel {
+-  position: fixed;
++  position: static;
+   z-index: calc(var(--mantine-z-index-app) + 1);
+   top: var(--app-shell-header-height, 0px);
+   bottom: 0;
+diff --git a/apps/web/src/routes/__root.tsx b/apps/web/src/routes/__root.tsx
+--- a/apps/web/src/routes/__root.tsx
++++ b/apps/web/src/routes/__root.tsx
+@@ -309,11 +309,10 @@
+       <AppShell.Main c="var(--mantine-color-text)" className={themeClasses.bodyGround}>
+         <Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>
+           {item !== null && hasAssistantQueries && <ItemProposals item={item} />}
++          <AssistantPanel api={api} threadId="assistant" fieldLabels={item?.fieldLabels} />
+           <Outlet />
+         </Container>
+       </AppShell.Main>
+-
+-      <AssistantPanel api={api} threadId="assistant" fieldLabels={item?.fieldLabels} />
+     </AppShell>
+   );
+ }

@@ -1,0 +1,17 @@
+diff --git a/apps/web/src/routes/__root.tsx b/apps/web/src/routes/__root.tsx
+--- a/apps/web/src/routes/__root.tsx
++++ b/apps/web/src/routes/__root.tsx
+@@ -218,12 +218,7 @@
+                 <FilmSlateIcon size={16} />
+               </ThemeIcon>
+             </Anchor>
+-            <ChannelSwitcher
+-              currentChannelId={currentChannelId}
+-              onSelectChannel={(channelId) => {
+-                void navigate({ to: channelHrefFor(channelId, pathname) });
+-              }}
+-            />
++            <span>Channel</span>
+           </Group>
+           <Group gap="xs" wrap="nowrap">
+             <AskAssistantButton item={item} request={item?.request} />

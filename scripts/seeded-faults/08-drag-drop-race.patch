@@ -1,0 +1,28 @@
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+@@ -13,7 +13,7 @@
+   Title,
+   VisuallyHidden,
+ } from '@mantine/core';
+-import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
++import { DragDropContext, Draggable, Droppable, useMouseSensor, useTouchSensor } from '@hello-pangea/dnd';
+ import { useQuery } from '@tanstack/react-query';
+ import { WarningCircleIcon } from '@phosphor-icons/react';
+ import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
+@@ -35,7 +35,6 @@
+ import { TOUCH } from '../../model/touch';
+ import { isAnyStepKind, useOutputPlanReorder } from '../../hooks/useOutputPlanReorder';
+ import type { PassivePlanCommit } from '../../hooks/usePassivePlanCommit';
+-import { usePointerMouseSensor } from '../../hooks/usePointerMouseSensor';
+ import type { ChannelWrites } from '../../hooks/useChannelWrites';
+ 
+ export interface OutputPlanCardProps {
+@@ -56,7 +55,7 @@
+ }
+ 
+ /** `@hello-pangea/dnd` drives pointer and touch drag only; keyboard drag uses the handle handler. */
+-const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
++const POINTER_SENSORS = [useMouseSensor, useTouchSensor];
+ 
+ /**
+  * `Production plan` card (`REQ-channel-030`, `REQ-channel-035`, `REQ-channel-036`): the five

@@ -10,12 +10,13 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "lint": "eslint src"
   },
   "dependencies": {
+    "@aio/contract": "workspace:*",
     "@langchain/core": "^1.5.1",
     "@langchain/langgraph": "^1.7.5",
     "@langchain/langgraph-checkpoint-postgres": "^1.1.4",

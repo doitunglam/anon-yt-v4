@@ -1,0 +1,13 @@
+diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
+--- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
++++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
+@@ -241,7 +241,8 @@
+         withAutoCloseProgress
+         // One place for every toast (RULE-toast-place, owner 2026-12-22): the viewport's top-left
+         // corner, just under the app header, whichever page or dialog raised it.
+-        position="top-left"
++        // Fault (SF-P13): page toasts sit top-right, over the Playbook header actions.
++        position="top-right"
+         withinPortal={false}
+         classNames={inSlot ? { root: classes.slotRoot } : undefined}
+         renderNotification={(notification) => (

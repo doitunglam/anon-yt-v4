@@ -63,10 +63,12 @@ export const FailedEventSchema = AgentEventBaseSchema.extend({
   type: z.literal('failed'),
   error: z.string(),
   code: z.string().optional(),
+  failedTask: z.string().optional(),
 });
 
 export const CancelledEventSchema = AgentEventBaseSchema.extend({
   type: z.literal('cancelled'),
+  /** `owner` (owner cancelled) or `superseded` (job lost its claim); free text otherwise. */
   reason: z.string().optional(),
 });
 

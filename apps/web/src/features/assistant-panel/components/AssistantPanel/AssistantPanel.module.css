@@ -1,0 +1,90 @@
+/*
+ * The assistant is a layer docked to the right edge under the app header (`RULE-assistant-layer`).
+ * It is fixed, so opening it never changes the page's own layout. It stays under the header and
+ * under every dialog, menu and toast. Its head and composer stay in place; only the conversation
+ * scrolls. Below `sm` it covers the page.
+ */
+.panel.panel {
+  position: fixed;
+  z-index: calc(var(--mantine-z-index-app) + 1);
+  top: var(--app-shell-header-height, 0px);
+  bottom: 0;
+  inset-inline-end: 0;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.head,
+.foot {
+  flex: none;
+  padding: var(--mantine-spacing-md);
+}
+
+.head {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.foot {
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding-bottom: calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom, 0px));
+}
+
+/* Empty from `sm` up, where toasts float in the page corner; a band under the head on a phone. */
+.toasts {
+  flex: none;
+  padding-inline: var(--mantine-spacing-md);
+}
+
+.toasts:has([data-position]) {
+  padding-top: var(--mantine-spacing-sm);
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .toasts:has([data-position]) {
+    padding-top: 0;
+  }
+}
+
+.conversation {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--mantine-spacing-md);
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .panel.panel {
+    width: 24rem;
+    border-inline-start: 1px solid var(--mantine-color-default-border);
+  }
+}
+
+/*
+ * Keep the active Propose/YOLO selection visibly distinct when disabled while a turn runs or a
+ * mutation is pending (`theme.module.css` `.disabledSurface` would otherwise flatten both buttons
+ * to the same neutral surface). Doubled class outranks `.disabledSurface`.
+ */
+.modeButton.modeButton[aria-pressed='true']:disabled:not([data-loading]),
+.modeButton.modeButton[aria-pressed='true'][data-disabled]:not([data-loading]) {
+  background-color: var(--mantine-color-cobalt-light);
+  border-color: var(--mantine-color-cobalt-outline);
+  color: var(--mantine-color-text);
+  font-weight: 600;
+}
+
+.ownerMessage {
+  align-self: flex-end;
+  max-width: 85%;
+}
+
+.assistantMessage {
+  align-self: flex-start;
+  width: 100%;
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+}

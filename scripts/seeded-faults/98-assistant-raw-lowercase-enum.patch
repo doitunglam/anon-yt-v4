@@ -1,0 +1,30 @@
+diff --git a/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx b/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
+--- a/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
++++ b/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
+@@ -491,7 +491,7 @@ export function AssistantPanel({
+                 data-testid={TID.assistantSelection}
+               >
+                 <CategoryText icon={selectionIcon(effectiveSelection.kind)}>
+-                  {ITEM_KIND_LABELS[effectiveSelection.kind]}
++                  {effectiveSelection.kind}
+                 </CategoryText>
+                 <Text size="sm" fw={500} className={classes.wrapAnywhere}>
+                   {effectiveSelection.title}
+@@ -587,7 +587,7 @@ export function AssistantPanel({
+                   <Group gap="xs" align="center">
+                     <Loader size="xs" />
+                     <Text size="xs" fw={600}>
+-                      {TURN_STATUS_LABELS[activeTurn.status]}
++                      running
+                     </Text>
+                   </Group>
+                   <Button
+@@ -611,7 +611,7 @@ export function AssistantPanel({
+                 >
+                   <Stack gap={4}>
+                     <Text size="xs" fw={600}>
+-                      {TURN_STATUS_LABELS[activeTurn.status]}
++                      failed
+                     </Text>
+                     {activeTurn.failedError && (
+                       <Text size="sm" data-testid={TID.assistantFailedError}>

@@ -1,0 +1,24 @@
+diff --git a/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.tsx b/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.tsx
+--- a/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.tsx
++++ b/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.tsx
+@@ -37,7 +37,7 @@ function SlotRow({ slot }: { slot: MoveSlot }): ReactNode {
+       className={`${classes.row} ${classes.slotRow}`}
+       data-testid={TID.moveSlotRow}
+     >
+-      <Code className={classes.cellCode} data-truncate="end">
++      <Code className={classes.cellCode}>
+         {slot.name}
+       </Code>
+       <Text component="span" size="sm" c="dimmed" truncate="end">
+diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
+--- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
++++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
+@@ -55,7 +55,7 @@ export function EditorModal({
+     <Drawer.Root
+       opened={opened}
+       onClose={onClose}
+-      position={mobile ? 'bottom' : 'right'}
++      position="right"
+       size={mobile ? 'auto' : size}
+       closeOnEscape
+       returnFocus={returnFocus}

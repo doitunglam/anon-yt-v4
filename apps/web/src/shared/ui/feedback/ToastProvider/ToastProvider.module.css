@@ -1,0 +1,164 @@
+/**
+ * `ToastProvider` layout (docs/ui-guide.md §5 rule 2, RULE-mantine-full).
+ *
+ * A toast message may be a server reason with a long unbroken token (a URL, an id), so it wraps
+ * inside the toast instead of widening the region (ui-checklist B3). The toast's colours, border,
+ * shadow and focus ring are Mantine props or Mantine tokens.
+ */
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+/**
+ * Every toast shows in one place (RULE-toast-place, owner 2026-12-22, replaces D16): the viewport's
+ * top-left corner, `--mantine-spacing-md` under the app header and from the left edge. A dialog's or
+ * the assistant's region (`.slotRoot`) is painted in the same corner; only its DOM node differs.
+ *
+ * The region is capped at the space under the header and clipped at the far end (`clip`, so focus
+ * on a cut toast never scrolls it). Its one child is Mantine's `TransitionGroup`, which lists the
+ * toasts oldest first; reversing that column puts the newest in the corner, and the oldest is cut.
+ */
+:global(.mantine-Notifications-root)[data-position='top-left'] {
+  top: calc(var(--app-shell-header-height, 3.5rem) + var(--mantine-spacing-md));
+  max-height: calc(100dvh - var(--app-shell-header-height, 3.5rem) - var(--mantine-spacing-md) * 2);
+  overflow: clip;
+}
+
+:global(.mantine-Notifications-root)[data-position='top-left'] > * {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+/*
+ * Mantine spaces the stack with a top margin on every toast after the first. In a reversed column
+ * that margin lands above the newest toast, leaving the toasts touching, so the space moves below.
+ */
+:global(.mantine-Notifications-root)[data-position='top-left'] > * > * + * {
+  margin-block: 0 var(--mantine-spacing-md);
+}
+
+/** Below `sm` the region is a full-width band under the header, inside the page gutters. */
+@media (width < $mantine-breakpoint-sm) {
+  :global(.mantine-Notifications-root)[data-position='top-left'] {
+    top: calc(var(--app-shell-header-height, 3.5rem) + var(--mantine-spacing-sm));
+    left: var(--mantine-spacing-sm);
+    right: var(--mantine-spacing-sm);
+    width: auto;
+    max-width: none;
+  }
+
+  /*
+   * A dialog or the assistant fills the whole phone screen, so a floating band would cover its close
+   * control. There the region takes layout space directly under that layer's own header instead
+   * (`ToastSlot.tsx`), with a gap before the first control.
+   */
+  :global(.mantine-Notifications-root)[data-position='top-left'].slotRoot {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+    z-index: auto;
+    margin-block-end: var(--mantine-spacing-sm);
+  }
+}
+
+/**
+ * Auto-close progress (`withAutoCloseProgress`): a 3px line on the toast's bottom edge that drains
+ * over the toast's `autoClose` time. It pauses while the toast is hovered or holds focus, matching
+ * the paused countdown, and a new key restarts it when the pointer or focus leaves.
+ */
+.toast {
+  position: relative;
+  overflow: hidden;
+}
+
+.autoCloseProgress {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  height: 3px;
+  width: 100%;
+  transform-origin: left center;
+  animation: toast-progress var(--toast-progress-duration) linear forwards;
+}
+
+/*
+ * The line takes its role colour from the toast's own `data-status`, not an inline style: the
+ * accent then lives in one place (a theme token) and the toast's markup carries no colour decision
+ * (RULE-theme-tokens). It always matches the status mark above it, because both read the same role.
+ */
+.toast[data-status='pending'] .autoCloseProgress {
+  background-color: var(--mantine-color-cobalt-filled);
+}
+
+.toast[data-status='success'] .autoCloseProgress {
+  background-color: var(--mantine-color-teal-filled);
+}
+
+.toast[data-status='error'] .autoCloseProgress {
+  background-color: var(--mantine-color-red-filled);
+}
+
+.toast:hover .autoCloseProgress,
+.toast:focus-within .autoCloseProgress {
+  animation-play-state: paused;
+}
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/**
+ * The toast's own controls keep the 44px thumb floor below `sm` (`RULE-responsive`, ui-checklist B7)
+ * and their normal Mantine size above it.
+ *
+ * The floor is a stylesheet rule rather than a responsive `mih`/`miw` prop: a responsive style prop
+ * makes Mantine render an inline `<style>` element as a child of the control, and inside a toast that
+ * element would sit in the `role="status"` live region — announced with the message and counted as
+ * part of the item's own text.
+ */
+.thumbTarget {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 22px;
+  min-height: 22px;
+}
+
+@media (max-width: 47.99em) {
+  .thumbTarget {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/*
+ * The control fills the wrapper's thumb floor below `sm` by construction: `ActionIcon` keeps its
+ * size in an inline `--ai-size` custom property and paints `width`/`height`/`min-*` from it in
+ * Mantine's own stylesheet rule, so this class-plus-element rule (one step more specific than that
+ * class alone) sets the border box outright — exactly 44x44, with Mantine's transparent 1px border
+ * *inside* it. `border-box` is the point: growing a `content-box` control through padding added the
+ * border on top of the padding, which made it 46x46 and the toast row 2px taller than the phase-1
+ * baselines were captured at.
+ */
+.thumbTarget > button {
+  min-width: 22px;
+  min-height: 22px;
+}
+
+@media (max-width: 47.99em) {
+  .thumbTarget > button {
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

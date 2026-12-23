@@ -1,0 +1,47 @@
+diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTableRow.tsx b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTableRow.tsx
+index 0e2e812..85db25d 100644
+--- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTableRow.tsx
++++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTableRow.tsx
+@@ -9,6 +9,7 @@ import {
+   Group,
+   Input,
+   NativeSelect,
++  Menu,
+   Select,
+   SimpleGrid,
+   Text,
+@@ -336,30 +337,10 @@ export function AttributeTableRow({
+ 
+           <Box className={`${classes.cell} ${classes.cellAct}`} role="cell">
+             {/* Two row actions: shown as icons, no menu (docs/ui-guide.md §12.3, RULE-row-actions). */}
+-            <Group gap={2} wrap="nowrap" className={classes.actGroup}>
+-              <IconAction
+-                label={UI.attributeDuplicateButton(effectiveLabel).name}
+-                variant="subtle"
+-                color="gray"
+-                disabled={readOnly}
+-                mih={{ base: 44, sm: 30 }}
+-                miw={{ base: 44, sm: 30 }}
+-                onClick={() => onDuplicateRow(row.id)}
+-              >
+-                <CopyIcon size={16} />
+-              </IconAction>
+-              <IconAction
+-                label={UI.attributeRemoveButton(effectiveLabel).name}
+-                variant="subtle"
+-                color="gray"
+-                disabled={readOnly}
+-                mih={{ base: 44, sm: 30 }}
+-                miw={{ base: 44, sm: 30 }}
+-                onClick={() => onRemoveRow(row.id)}
+-              >
+-                <TrashIcon size={16} />
+-              </IconAction>
+-            </Group>
++            <Menu>
++              <Menu.Target><IconAction label={`Actions for ${effectiveLabel}`}><CopyIcon size={16} /></IconAction></Menu.Target>
++              <Menu.Dropdown><Menu.Item onClick={() => onRemoveRow(row.id)}>Remove</Menu.Item></Menu.Dropdown>
++            </Menu>
+           </Box>
+ 
+           {isExpanded ? (

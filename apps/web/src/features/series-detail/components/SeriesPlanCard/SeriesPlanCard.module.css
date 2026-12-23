@@ -1,0 +1,130 @@
+.anchor {
+  scroll-margin-top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-md));
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/* The slate toggle is a disclosure control, not a link: a row of `sm` text with a caret, always on
+   the section heading's line box (`RULE-align`). */
+.slateToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xxs);
+  min-height: 24px;
+  padding: 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  color: var(--mantine-color-anchor);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.slateToggle:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+  border-radius: var(--mantine-radius-xs);
+}
+
+@media (max-width: 47.99em) {
+  .slateToggle {
+    min-height: 44px;
+  }
+}
+
+@media (hover: hover) {
+  .slateToggle:hover {
+    color: var(--mantine-primary-color-filled-hover);
+  }
+}
+
+.slateCaret {
+  flex: none;
+  transition: none;
+  transform: rotate(-90deg);
+}
+
+.slateCaretOpen {
+  transform: none;
+}
+
+.ideasRegion {
+  min-width: 0;
+}
+
+.ideas {
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+/*
+ * One idea is one line at rest: the title and its question truncate before the row wraps
+ * (`RULE-row-rhythm`, `REQ-series-ui-008.S2`), and the whole row shares the card's inner edge.
+ */
+.ideaRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 16px;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  min-height: 44px;
+  padding-inline: 2px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.ideas > :last-child .ideaRow {
+  border-bottom: 0;
+}
+
+/* Opened by click, tap or `Enter`: both cells show in full instead of one ellipsized line. */
+.ideaRow[data-expanded='true'] {
+  align-items: start;
+  padding-block: var(--mantine-spacing-xs);
+}
+
+.ideaRow[data-expanded='true'] .ideaTitle,
+.ideaRow[data-expanded='true'] .ideaQuestion {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.ideaTitle,
+.ideaQuestion {
+  display: block;
+  min-width: 0;
+}
+
+/*
+ * Below `sm` an idea stays one line: its title ellipsizes and the optional trailing question hides
+ * (`RULE-row-rhythm`, §30), so the slate never breaks a row into a second line box at 320px.
+ */
+@media (max-width: 47.99em) {
+  .ideaRow {
+    grid-template-columns: minmax(0, 1fr) 16px;
+    gap: 0;
+    min-height: 44px;
+    padding-block: 4px;
+  }
+
+  /*
+   * At rest the question is optional trailing text and hides (`RULE-row-rhythm`, §30); the row still
+   * owns it, so opening the row shows it in full under the title.
+   */
+  .ideaRow:not([data-expanded='true']) .ideaQuestion {
+    display: none;
+  }
+
+  .ideaRow[data-expanded='true'] {
+    gap: 2px;
+  }
+
+  /* The opened text spans the row; the caret keeps its own end column on the first line. */
+  .ideaRow[data-expanded='true'] .ideaQuestion {
+    grid-column: 1 / -1;
+  }
+}

@@ -220,6 +220,8 @@ Tunnel: cloudflared on each machine sends hostnames to kamal-proxy on port 80. R
 
 Access in front of internal tools: staging, PR previews, HyperDX, docs site, runner SSH. Kamal's SSH uses an Access service token.
 Kamal
+> **Current implementation note (`dev` and `stg`)**: On the single host running `dev` (`aio-dev`, `127.0.0.1:4702`, `develop` → `https://d-yts.pinekin.dev`) and `stg` (`aio-stg`, `127.0.0.1:4802`, `release/4.0`), we currently deploy with Docker Compose (`docker-compose.deploy.yml`), Caddy as the single-origin reverse proxy, and a pull-based deploy script (`scripts/deploy/deploy.mjs`) run by systemd user timers instead of Kamal and a self-hosted GitHub Actions runner (because the repository is public and never runs PR/fork code on this host). The core rules are unchanged: one image per git tree hash, pull-based deploys, and separate databases per environment. See `docs/deployment.md`.
+
 ```
 config/deploy.yml          shared: service, image (GHCR), builder, healthcheck
 config/deploy.dev.yml      host: dev.

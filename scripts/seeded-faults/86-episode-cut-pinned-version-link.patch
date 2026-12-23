@@ -1,0 +1,13 @@
+diff --git a/apps/web/src/features/episode-detail/model/episodeDetailModel.ts b/apps/web/src/features/episode-detail/model/episodeDetailModel.ts
+index 654a0d1..690f74e 100644
+--- a/apps/web/src/features/episode-detail/model/episodeDetailModel.ts
++++ b/apps/web/src/features/episode-detail/model/episodeDetailModel.ts
+@@ -127,7 +127,7 @@ export function canApprove(
+  */
+ export function cutMoveId(moveVersionId: string | null): string | null {
+   if (!moveVersionId) return null;
+-  return moveVersionId.replace(/[-_]v\d+$/u, '');
++  return moveVersionId;
+ }
+ 
+ export interface EpisodeDraft {

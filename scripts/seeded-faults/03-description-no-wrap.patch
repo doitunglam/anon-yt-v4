@@ -1,0 +1,20 @@
+--- a/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.tsx
++++ b/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.tsx
+@@ -153,7 +153,7 @@
+                 {trimmedDescription}
+               </FadeClamp>
+             ) : (
+-              <Text size="md" maw="62ch" className={classes.wrapAnywhere}>
++              <Text size="md">
+                 {trimmedDescription}
+               </Text>
+             )
+@@ -261,7 +261,7 @@
+                           {trimmedValue}
+                         </FadeClamp>
+                       ) : (
+-                        <Text size="sm" className={classes.wrapAnywhere}>
++                        <Text size="sm">
+                           {trimmedValue}
+                         </Text>
+                       )

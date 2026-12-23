@@ -1,0 +1,34 @@
+diff --git a/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx b/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
+index ed34557..fdacc51 100644
+--- a/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
++++ b/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
+@@ -156,7 +156,26 @@
+ export function PlannedEpisodesCard({
+   series,
+   writePending,
+   onProduceEpisode,
+ }: PlannedEpisodesCardProps): ReactNode {
+-  const episodes = plannedEpisodes(series);
++  // FAULT: before approval, show the plan's proposed slate as if it were planned episodes
++  // (REQ-series-014 N2, REQ-series-ui-006 N1).
++  const episodes =
++    series.episodes.length > 0
++      ? plannedEpisodes(series)
++      : (series.plan?.episodes ?? []).map((idea) => ({
++          id: `idea_${idea.order}`,
++          seriesId: series.id,
++          channelId: series.channelId,
++          order: idea.order,
++          title: idea.title,
++          question: idea.question,
++          pitch: idea.pitch,
++          demand: idea.demand,
++          surprise: idea.surprise,
++          cost: idea.cost,
++          status: 'planned' as const,
++          createdAt: series.updatedAt,
++          updatedAt: series.updatedAt,
++        }));
+ 
+   return (
+     <Card

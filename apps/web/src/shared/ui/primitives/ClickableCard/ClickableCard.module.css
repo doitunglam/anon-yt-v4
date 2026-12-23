@@ -1,0 +1,55 @@
+/**
+ * `ClickableCard` interaction states (docs/ui-guide.md §8 "Shared clickable components",
+ * RULE-hover-feedback; §5 rule 2 for the layout Mantine props cannot express).
+ *
+ * - `.root` is the pointer surface: `cursor: pointer` always (the whole card is one target) plus a
+ *   token hover state painted only inside `@media (hover: hover)`, so a touchscreen never keeps a
+ *   sticky hover. `position: relative` hosts the trigger's stretched `::after`.
+ * - `.root[data-hovered]` repeats the same declarations, because a synthetic pointer walk reports
+ *   `mouseenter` but paints no `:hover` (see `ClickableCard.tsx`).
+ * - `.trigger::after` is what makes the whole card that one button (`position: absolute; inset: 0`).
+ * - `.layer` lifts content that owns its own pointer affordance over that surface, where hovering
+ *   exists only: on touch the tap must still reach the card's trigger.
+ * - The focus ring is Mantine's stock `:focus-visible` outline on the trigger and the layer, added
+ *   by `getStyles(..., { focusable: true })`; neither ever sets `outline: none`.
+ *
+ * Every colour is a Mantine variable, a `light-dark()` of one, or a `--cc-*` variable the theme
+ * resolver fills: no literal, no `color-scheme` (RULE-color-scheme). Only `background-color`,
+ * `border-color`, `box-shadow` and `transform` transition, and the transform is dropped under
+ * `prefers-reduced-motion: reduce`.
+ */
+.root {
+  position: relative;
+  cursor: pointer;
+
+  @mixin hover {
+    background-color: var(--cc-hover-bg);
+    border-color: var(--cc-hover-border);
+  }
+}
+
+@media (hover: hover) {
+  .root[data-hovered] {
+    background-color: var(--cc-hover-bg);
+    border-color: var(--cc-hover-border);
+  }
+}
+
+.root:active {
+  border-color: var(--mantine-color-cobalt-filled);
+  background-color: var(--mantine-color-cobalt-light);
+}
+
+.trigger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--mantine-radius-md);
+}
+
+.layer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+}

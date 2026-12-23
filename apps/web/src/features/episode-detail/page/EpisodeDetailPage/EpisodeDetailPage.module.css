@@ -1,0 +1,26 @@
+.page {
+  min-width: 0;
+}
+
+/* The profile title wraps anywhere, so a long unbroken name never widens the header (`P2-R10`). */
+.title {
+  overflow-wrap: anywhere;
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+}
+
+.seriesLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 47.99em) {
+  .seriesLink {
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,56 @@
+/*
+ * The 16:9 preview frame scales with its card from 320px to 1440px and never overflows it
+ * (`REQ-playbook-ui-005.M5`). Its edge is a border token, so the light video frame reads as a
+ * framed surface in the dark scheme too (`REQ-playbook-ui-008.N3`).
+ */
+.frame {
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 16 / 9;
+  min-width: 0;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+}
+
+/*
+ * `<Player>` writes the composition's own size (1280×720) inline when it is given no inline size,
+ * and inline styles are not allowed here (`RULE-mantine-full`): the frame's size wins, so the
+ * player measures the frame and scales the composition into it.
+ */
+.player {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* The player's own controls take the app's focus ring, never the browser default (ui-checklist E2). */
+.frame :global(button):focus-visible,
+.frame :global(input):focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+/*
+ * A select's field changes colour only on hover, never with a transition (`RULE-hover-colour-only`);
+ * below `sm` it is a thumb target: 44px tall (`RULE-responsive`, ui-checklist B7).
+ */
+.touchInput {
+  transition: none;
+}
+
+@media (max-width: 47.99em) {
+  .touchInput {
+    min-height: 44px;
+  }
+}
+
+/*
+ * Below `sm` the player's own controls are thumb targets too: each button takes the 44px floor
+ * (`RULE-responsive`, ui-checklist B7) inside the player's control bar.
+ */
+@media (max-width: 47.99em) {
+  .frame :global(button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,11 @@
+--- a/apps/web/src/features/channel-detail/hooks/usePassivePlanCommit.ts
++++ b/apps/web/src/features/channel-detail/hooks/usePassivePlanCommit.ts
+@@ -6,7 +6,7 @@
+ import type { ChannelWrites } from './useChannelWrites';
+ 
+ /** The quiet window after the last passive change before the batch is sent (`RULE-passive-submit`). */
+-export const PASSIVE_SUBMIT_DEBOUNCE_MS = 250;
++export const PASSIVE_SUBMIT_DEBOUNCE_MS = 0;
+ 
+ export interface PassivePlanCommit {
+   /** The unsent (or in-flight) plan of this channel the page shows instead of the cached one. */

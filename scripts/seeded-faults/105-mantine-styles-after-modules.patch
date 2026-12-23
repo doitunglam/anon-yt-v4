@@ -1,0 +1,20 @@
+diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
+--- a/apps/web/src/main.tsx
++++ b/apps/web/src/main.tsx
+@@ -1,7 +1,5 @@
+ // Mantine's stylesheets load before every other module (RULE-style-order): each of our `*.module.css`
+ // files comes in through a component import, and at equal specificity the later stylesheet wins.
+-import '@mantine/core/styles.css';
+-import '@mantine/notifications/styles.css';
+ import { StrictMode } from 'react';
+ import { createRoot } from 'react-dom/client';
+ import { MantineProvider } from '@mantine/core';
+@@ -22,6 +20,8 @@
+ import '@fontsource/instrument-sans/700.css';
+ import '@fontsource/jetbrains-mono/400.css';
+ import '@fontsource/jetbrains-mono/500.css';
++import '@mantine/core/styles.css';
++import '@mantine/notifications/styles.css';
+ 
+ initTelemetry(import.meta.env.VITE_OTEL_EXPORTER_OTLP_ENDPOINT);
+ 

@@ -1,0 +1,19 @@
+/**
+ * The `New channel` editor (`REQ-channel-013.S2/S3`, `REQ-channel-037.S2`, `RULE-edit-in-modal`):
+ * the niche picker cards and the 44px form-control floor below `sm` (ui-checklist B7).
+ */
+
+.nicheCard {
+  transition: none;
+}
+
+.nicheCard[data-selected='true'] {
+  border-color: light-dark(var(--mantine-color-cobalt-8), var(--mantine-color-cobalt-4));
+  box-shadow: 0 0 0 3px var(--mantine-color-cobalt-light);
+}
+
+@media (max-width: 47.99em) {
+  .formFields :is(input, select, textarea) {
+    min-height: 2.75rem;
+  }
+}

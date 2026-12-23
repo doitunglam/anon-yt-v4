@@ -1,0 +1,62 @@
+/**
+ * `ActorChip` (docs/ui-guide.md §12.4, `RULE-token-forms`): a round avatar chip, never a pill.
+ *
+ * The chip is neutral in both schemes; only the avatar inside it carries the actor's weight (`You`
+ * filled ink, `Agent` outlined). An interactive chip (`component="button"`) answers the pointer with
+ * a theme-token hover surface, a pressed step and Mantine's own `:focus-visible` ring, and the class
+ * is doubled so those states win over Mantine's single-class rules whatever the load order.
+ */
+.root {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--mantine-radius-sm);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--mantine-color-text);
+  white-space: nowrap;
+  flex: none;
+  padding: 2px 4px;
+}
+
+.root[data-interactive] {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .root.root[data-interactive]:where(:not(:disabled)):hover,
+  .root.root[data-interactive]:where(:not(:disabled))[data-hovered] {
+    background-color: var(--mantine-color-default-hover);
+  }
+}
+
+.root.root[data-interactive]:where(:not(:disabled)):active {
+  background-color: var(--mantine-color-cobalt-light);
+}
+
+.root.root[data-interactive]:disabled,
+.root.root[data-interactive][data-disabled] {
+  cursor: not-allowed;
+  color: var(--mantine-color-disabled-color);
+  background-color: var(--mantine-color-disabled);
+}
+
+.avatar {
+  flex: none;
+}
+
+/* `You`: filled ink — the text colour as the fill, the page colour as the glyph — in both schemes. */
+.youInk {
+  background: var(--mantine-color-text);
+  color: var(--mantine-color-body);
+}
+
+/* `Agent`: outlined and hollow, so the two actors differ in fill, not only in glyph. */
+.agentInk {
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+}
+
+.label {
+  min-width: 0;
+}

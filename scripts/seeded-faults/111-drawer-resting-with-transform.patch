@@ -1,0 +1,21 @@
+diff --git a/apps/web/src/shared/ui/overlays/drawerMotion.ts b/apps/web/src/shared/ui/overlays/drawerMotion.ts
+--- a/apps/web/src/shared/ui/overlays/drawerMotion.ts
++++ b/apps/web/src/shared/ui/overlays/drawerMotion.ts
+@@ -15,7 +15,7 @@ export const drawerMotion = {
+   right: {
+     ...timing,
+     transition: {
+-      in: { transform: 'none' },
++      in: { transform: 'translateX(0)' },
+       out: { transform: 'translateX(100%)' },
+       transitionProperty: 'transform',
+     },
+@@ -23,7 +23,7 @@ export const drawerMotion = {
+   bottom: {
+     ...timing,
+     transition: {
+-      in: { transform: 'none' },
++      in: { transform: 'translateY(0)' },
+       out: { transform: 'translateY(100%)' },
+       transitionProperty: 'transform',
+     },

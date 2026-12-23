@@ -1,0 +1,22 @@
+diff --git a/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx b/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
+--- a/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
++++ b/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
+@@ -3,6 +3,7 @@
+   Box,
+   Button,
+   Card,
++  Code,
+   Collapse,
+   Divider,
+   Group,
+@@ -102,9 +103,7 @@
+           align="baseline"
+           data-testid={TID.proposalDiffRow}
+         >
+-          <Text size="xs" c="dimmed" fw={500} className={classes.wrapAnywhere}>
+-            {diffFieldLabel(itemKind, row.field, fieldLabels)}
+-          </Text>
++          <Code className={classes.wrapAnywhere}>{row.field}</Code>
+           <Text size="xs" c="dimmed" className={classes.wrapAnywhere}>
+             {formatValue(row.before)}
+           </Text>

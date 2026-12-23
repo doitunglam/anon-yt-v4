@@ -1,0 +1,9 @@
+.badge {
+  position: relative;
+  z-index: 1;
+}
+
+.infoButton {
+  position: relative;
+  z-index: 1;
+}

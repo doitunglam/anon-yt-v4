@@ -1,9 +1,9 @@
 {
+  "//": "Editor and typecheck project: every TypeScript file in the package, tests included. The emitted build uses tsconfig.build.json.",
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "dist"
+    "noEmit": true
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts"]
+  "include": ["src/**/*.ts"]
 }

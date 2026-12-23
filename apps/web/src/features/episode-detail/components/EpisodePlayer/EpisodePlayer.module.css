@@ -1,0 +1,42 @@
+.frame {
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+}
+
+.player {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.frame :global(button):focus-visible,
+.frame :global(input):focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+@media (max-width: 47.99em) {
+  .frame :global(button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* The draft link: icon and words on one line, and the 44px touch floor below `sm`. */
+.draft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 24px;
+}
+
+@media (max-width: 47.99em) {
+  .draft {
+    min-height: 44px;
+  }
+}

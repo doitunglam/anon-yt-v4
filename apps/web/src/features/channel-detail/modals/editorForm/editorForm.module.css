@@ -1,0 +1,38 @@
+/**
+ * The editor form chrome shared by every channel-detail editor drawer
+ * (`RULE-edit-in-modal`, `RULE-attribute-table`, ui-checklist E2).
+ *
+ * Three units render a form inside the shared `EditorModal` — `Edit channel`, `Edit fields` and
+ * `Add output` — and all three need the same two things from CSS: a focus scroll margin that keeps
+ * a `Tab` from hiding a control under the sticky drawer header or past the viewport edge, and the
+ * unsaved-changes band's cobalt dot beside a tabular count. They live here, in the one unit the
+ * drawers share, instead of in a loose stylesheet at group level.
+ */
+
+/**
+ * Every focusable control inside an editor form keeps a scroll margin that clears the sticky drawer
+ * header and the bottom viewport edge, so keyboard `Tab` navigation never hides the focused control
+ * (ui-checklist E2).
+ */
+.modalForm :is(input, textarea, select, button, a, [tabindex]) {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: var(--mantine-spacing-md);
+}
+
+/**
+ * The `N unsaved changes` mark in the save bar: a cobalt dot, the same accent a changed attribute
+ * row carries. It is decorative — the sentence next to it carries the meaning — so it is
+ * `aria-hidden` wherever it is rendered.
+ */
+.dirtyDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--mantine-color-cobalt-filled);
+  flex: none;
+}
+
+/** The unsaved count lines up between the two dialogs; it composes the app's one numeric token. */
+.tabularNums {
+  composes: tabularNums from '../../../../shared/ui/theme/theme.module.css';
+}

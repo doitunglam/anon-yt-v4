@@ -1,0 +1,127 @@
+.rows {
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.item {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.5fr) 11.5rem 5.5rem 44px;
+  align-items: center;
+  gap: 0 var(--mantine-spacing-xs);
+  min-height: 44px;
+}
+
+.order,
+.title,
+.question {
+  min-width: 0;
+}
+/* The link is the title's box; its text clamps inside it (one line with an ellipsis inline, at
+   most two lines in the two-line row), so the box can place the lines without clamping itself. */
+.title {
+  display: block;
+}
+.titleText {
+  display: block;
+}
+.order {
+  font-variant-numeric: tabular-nums;
+}
+.pillCell {
+  display: flex;
+  align-items: center;
+}
+.detail {
+  overflow-wrap: anywhere;
+  padding-block-end: var(--mantine-spacing-xs);
+}
+
+/* Below `md` the row is two lines (P4-R3): at 768 the inline grid leaves the title < 90px. Line 2
+   (pill, `Produce`, caret) sits an `xs` gap or less below line 1 (the title): nothing in line 1
+   reserves height of its own above `sm`, where the controls take their Mantine size again. */
+@media (max-width: 61.99em) {
+  .row {
+    grid-template-columns: 28px minmax(0, 1fr) auto 44px;
+    grid-template-rows: auto auto;
+    padding-block: var(--mantine-spacing-xs);
+    /* Line 1 is unframed text (no rounded surface), so 4px keeps line 2's pill text within the
+       `xs` `lineGapMax` oracle at 768px (`REQ-series-ui-007`). */
+    row-gap: 4px;
+  }
+  .order {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    padding-top: 2px;
+  }
+  .title {
+    grid-column: 2 / -1;
+    grid-row: 1;
+  }
+  /* Doubled to outrank Mantine's one-line `truncate` (`[data-truncate]`) in the two-line row. */
+  .titleText.titleText {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .question {
+    display: none;
+  }
+  .pillCell {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .actionCell {
+    grid-column: 3;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+  }
+  .toggle {
+    grid-column: 4;
+    grid-row: 2;
+  }
+}
+
+/* Below `sm` every control keeps the 44px thumb floor (`RULE-responsive`, ui-checklist B7). The
+   title link's 44px box carries its (up to two) lines at its foot, and line 2 follows with no row
+   gap, so the floor adds height above the title instead of between the two lines. */
+@media (max-width: 47.99em) {
+  .row {
+    row-gap: 0;
+    padding-block-start: 0;
+  }
+  /* The number sits on the title's first line, wherever the 44px box puts that line. */
+  .order,
+  .title {
+    align-self: first baseline;
+  }
+  .order {
+    padding-top: 0;
+  }
+  /* The link is a column flex box, so its clamped text sits at the box's foot in every engine. */
+  .title {
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .pillCell,
+  .actionCell {
+    min-height: 44px;
+  }
+  .pillCell {
+    grid-column: 1 / 3;
+  }
+}

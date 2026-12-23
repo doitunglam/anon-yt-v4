@@ -1,0 +1,1 @@
+export { useReturnToOpener } from './useReturnToOpener';

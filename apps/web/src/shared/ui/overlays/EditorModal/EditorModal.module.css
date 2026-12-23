@@ -1,0 +1,71 @@
+/* The panel and body layout is the shared `drawerShell` (`(0, 2, 0)`); these overrides triple their
+ * class (`(0, 3, 0)`) so they beat both Mantine and `drawerShell` regardless of CSS order. */
+.body.body.body {
+  padding-bottom: 0;
+  scroll-padding-top: var(--mantine-spacing-sm);
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.body > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.body > form > :first-child {
+  flex: 1 0 auto;
+}
+
+.footer {
+  min-width: 0;
+  margin-top: auto;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-inline: calc(var(--mb-padding, var(--mantine-spacing-md)) * -1);
+  margin-bottom: 0;
+  padding: var(--mantine-spacing-sm) var(--mb-padding, var(--mantine-spacing-md));
+  background-color: var(--mantine-color-body);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.footer > :last-child:not(:first-child) {
+  margin-inline-start: auto;
+}
+
+/* The sticky footer is already in view at the bottom of `.body`; focusing its buttons should not scroll the form. */
+.footer,
+.footer * {
+  scroll-margin-bottom: calc(-5rem - env(safe-area-inset-bottom, 0px));
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .footer {
+    padding-bottom: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* From sm to md, keep a visible, pressable strip of the page beside the right drawer. */
+@media (width >= $mantine-breakpoint-sm) and (width < $mantine-breakpoint-md) {
+  .content.content.content {
+    max-width: calc(100vw - 4rem);
+  }
+}
+
+/* Below md the drawer crosses the toast corner, so reserve an inset band under the header. */
+@media (width < $mantine-breakpoint-md) {
+  .content.content :global(.mantine-Notifications-root)[data-position='top-left'] {
+    position: static;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    margin-inline: var(--mb-padding, var(--mantine-spacing-md));
+    margin-block-end: var(--mantine-spacing-sm);
+  }
+}
+
+@media (width >= $mantine-breakpoint-md) {
+  .content.content.content {
+    max-width: calc(100vw - 28rem);
+  }
+}

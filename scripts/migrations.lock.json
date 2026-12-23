@@ -1,0 +1,16 @@
+{
+  "0000_abnormal_bloodstrike.sql": "b6197520e6dc60236e39045ecb52f99d275c942e03fa32a6321140dc848b2a7e",
+  "0001_damp_tomas.sql": "27685046db82620c01eb7a1a0be29cc731e1951db90786e9c9d53630b1d86898",
+  "0002_channel_create_request_id.sql": "a5ca9739e4cf3565376d9dff5f3c0cfc0009b945c922c295ceada5bf2091468a",
+  "0003_free_monster_badoon.sql": "5ad459b6d883e517d152c1b50efb98f8e6ffef98dccc0f5e9ed5a9f9ddba671c",
+  "0004_backfill_create_payload.sql": "0cccdd89d172021dfcff77ba9724f4297701e1200b852c27a13e045f032f4534",
+  "0005_series_tables.sql": "ee54afb46fbea7ca4b29954ba0005a0e941a85122a1e74468e5433401d6e6c0b",
+  "0006_series_plan_thread.sql": "a182b8a9f5a6c57555fffce9a002f72a5e24297f3a28afc43d529fcd8fa20f60",
+  "0007_playbook_tables.sql": "a9b0735565f7acc216688eba76550cb0a6040e77ef1473dbb0ef4960fbceb8f3",
+  "0007_runs_kind_and_series_id.sql": "5a8c6dfe93df225ca5e00dfe3af511ed42e1e155dcd3d56f86b3b3fe5db77f22",
+  "0008_playbook_version_thread.sql": "289af3e1eee9e850237f011e36e71126a935201ede6f225e07ade68d6320c69e",
+  "0009_runs_move_id.sql": "facf553d5ba4102b4c5ea3c840b666369deceeefc0ea2b4dc05f3b9919cc7c22",
+  "0010_video_tables.sql": "481efc6e702ea709db5e87b0e358e74fe9c0b2a81591097520b47728e26e5f75",
+  "0012_runs_episode_id.sql": "3e37c97857c0f10516e857c4caa26f2f7086b3a64664de42afb9912e16e59e96",
+  "0013_ai_support_tables.sql": "ae12c97c6eb0836a819b3ce64b123389987f729412d80e95f721c4d9544c6a35"
+}

@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/features/channel-detail/hooks/useChannelDetailWrites.ts b/apps/web/src/features/channel-detail/hooks/useChannelDetailWrites.ts
+--- a/apps/web/src/features/channel-detail/hooks/useChannelDetailWrites.ts
++++ b/apps/web/src/features/channel-detail/hooks/useChannelDetailWrites.ts
+@@ -217,7 +217,7 @@ export function useChannelDetailWrites(
+       },
+       {
+         pending: 'Restoring output…',
+-        success: 'Output restored',
++        success: 'Output created',
+         errorPrefix: 'Could not restore output',
+       },
+     );

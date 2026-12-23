@@ -1,0 +1,9 @@
+{
+  "//": "Editor and typecheck project for root-level TypeScript scripts. Each workspace package has its own tsconfig.json.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["scripts/**/*.ts"]
+}

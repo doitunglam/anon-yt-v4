@@ -1,0 +1,11 @@
+[Unit]
+Description=Pull-based deploy for aio-stg (release/4.0 -> staging)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env node %h/.local/share/aio-deploy/scripts/deploy/deploy.mjs stg --env-file %h/.config/aio/stg.env
+TimeoutStartSec=15min
+StandardOutput=journal
+StandardError=journal

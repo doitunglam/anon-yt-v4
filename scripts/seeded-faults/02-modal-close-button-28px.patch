@@ -1,0 +1,23 @@
+diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
+--- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
++++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
+@@ -1,8 +1,6 @@
+ import { useEffect, useRef, useState, type ReactNode } from 'react';
+ import { Drawer, Group, useMantineTheme, type GroupProps, type MantineSize } from '@mantine/core';
+ import { useMediaQuery } from '@mantine/hooks';
+-import { XIcon } from '@phosphor-icons/react';
+-import { IconAction } from '../../primitives/IconAction';
+ import { ToastSlot } from '../../feedback/ToastSlot';
+ import { TID } from '../../lib/test-ids';
+ import { drawerMotion } from '../drawerMotion';
+@@ -72,9 +70,7 @@ export function EditorModal({
+         <Drawer.Header>
+           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
+             <Drawer.Title>{title}</Drawer.Title>
+-            <IconAction label={closeLabel} variant="subtle" color="gray" onClick={onClose}>
+-              <XIcon size={18} />
+-            </IconAction>
++            <Drawer.CloseButton aria-label="Cancel" />
+           </Group>
+         </Drawer.Header>
+         <ToastSlot enabled={opened && entered} />

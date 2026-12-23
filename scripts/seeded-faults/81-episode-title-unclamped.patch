@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
+--- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
++++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
+@@ -359,8 +359,6 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
+         heading={
+           <Title
+             order={1}
+-            lineClamp={2}
+-            title={episode.title}
+             data-line-clamp="2"
+             className={classes.title}
+           >
