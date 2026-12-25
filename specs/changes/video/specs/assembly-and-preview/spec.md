@@ -7,10 +7,12 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 ### REQ-video-016: One fixed episode composition, played in the web from the render's props
 
 - **v3 sources**: `[REQ-video-frameworks]`, `[DES-remotion-assembly]`, `[DES-remotion-edit-props]`, `[DES-remotion-player]`, `[DES-remotion-player-takes]`
-- **Description**: `packages/video` (`@aio/video`) holds the fixed Remotion compositions: `MovePreviewComposition` (moved from Stage 3 `playbook-detail` with identical behaviour and `data-beat` markers) and `EpisodeComposition`. `episode.material.cut-renders` computes 30 fps frame ranges (`startFrame = round(startSec × 30)`, `durationFrames = round((endSec − startSec) × 30)`, chapters back to back) and verifies contiguous, non-overlapping composed cuts. `buildEpisodeCompositionProps` builds `EpisodeCompositionProps` shared by both the web player (`episodes.composition`, returning `null` before `cut-renders` exists) and the draft renderer. `EpisodeComposition` renders each cut in `<Sequence>` with `MovePreviewComposition` and each chapter's `audioRef` in `<Audio>`. No agent-written TSX is ever executed.
+- **Description**: `packages/video` (`@aio/video`) holds the fixed Remotion compositions: `MovePreviewComposition` (moved from Stage 3 `playbook-detail` with identical behaviour and `data-beat` markers) and `EpisodeComposition`. `episode.material.cut-renders` computes 30 fps frame ranges (`startFrame = round(startSec × 30)`, `durationFrames = round((endSec − startSec) × 30)`, chapters back to back) and verifies contiguous, non-overlapping composed cuts. `buildEpisodeCompositionProps` builds `EpisodeCompositionProps` shared by both the web player (`episodes.composition`, returning `null` before `cut-renders` exists) and the draft renderer. `EpisodeComposition` renders each cut in `<Sequence>` with `MovePreviewComposition` and each chapter's `audioRef` in `<Audio>` inside a `<Sequence>` from that chapter's start frame to the next chapter's. An episode cut shows only its content, moved by its beats. No agent-written TSX is ever executed.
 - **MUST**:
   - M1. `buildEpisodeCompositionProps` and `episodes.composition` compute deterministic 30 fps `startFrame`, `durationFrames`, and total `durationInFrames` from composed cuts and narration (and `episodes.composition` returns `null` before `cut-renders` exists).
   - M2. `EpisodePlayer` renders fixed `EpisodeComposition` (and `MovePreviewComposition` from `@aio/video`) inside `@remotion/player` from those exact props, displaying fills and `data-beat="<name>"` markers for active cuts.
+  - M3. Each chapter's audio starts at that chapter's own start frame and ends before the next chapter starts.
+  - M4. An episode cut shows only its content (no cut id, variant, family, frame counter, beat name or frame range). Its beats move that content, a beat with an anchor starting on its spoken word; `data-beat` markers stay. The Playbook move preview keeps its technical labels.
 - **MUST NOT**:
   - N1. `measureCutRenders` never passes cuts with gaps, overlaps, or missing `MoveUse`s.
   - N2. No agent-written TSX or dynamic code is ever evaluated in the browser or renderer.
@@ -32,6 +34,24 @@ Layers: ut, web-e2e, ui, visual
 - **Given** `EpisodeCompositionProps` where `cut_2` (`startFrame: 36`, `durationFrames: 30`) uses a move with beat `"land"` anchored to word 3 and fill `"$3.4B"`
 - **When** `EpisodePlayer` renders at frame `50`
 - **Then** the fixed `MovePreviewComposition` for `cut_2` displays `"$3.4B"` and an element with `data-beat="land"`, without evaluating any agent-written code
+
+#### Scenario REQ-video-016.S3: Each chapter's audio plays only inside its own frames
+
+Proves: M3
+Layers: ut
+
+- **Given** `EpisodeCompositionProps` with chapter 1 at frame `0` and chapter 2 at frame `36`, each with its own `audioRef`
+- **When** `EpisodePlayer` renders at frames `0`, `35`, `36` and `50`
+- **Then** only chapter 1's audio is mounted at frames `0` and `35`, and only chapter 2's at frames `36` (its own frame `0`) and `50`
+
+#### Scenario REQ-video-016.S4: An episode cut shows only its content, moved by beats on their spoken words
+
+Proves: M4
+Layers: ut
+
+- **Given** a cut whose beat `"land"` is anchored to a word spoken `24` frames after the cut starts
+- **When** `EpisodePlayer` renders before and after that word
+- **Then** no cut id, variant, family, frame counter, beat name or frame range is shown, and the content inside `data-beat="land"` is dimmed before the word and fully shown once its transition ends
 
 ---
 

@@ -4,10 +4,20 @@ import { Player } from '@remotion/player';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { useCurrentFrame } from 'remotion';
+import { describe, expect, it, vi } from 'vitest';
 import { TID, UI, theme } from '../../../../shared/ui';
 import { makeDefaultEpisodeComposition } from '../../../../test/video-fixtures';
 import { EpisodePlayer } from './EpisodePlayer';
+
+// The real `<Audio>` leaves nothing readable in jsdom, so this stand-in reports which source is
+// mounted and the frame it sees, which is what decides when a voice is heard.
+vi.mock('remotion', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('remotion')>()),
+  Audio: ({ src }: { src: string }) => (
+    <span data-testid="chapter-audio" data-src={src} data-frame={useCurrentFrame()} />
+  ),
+}));
 
 function renderWithMantine(ui: ReactNode) {
   return render(<MantineProvider theme={theme}>{ui}</MantineProvider>);
@@ -138,5 +148,65 @@ describe('EpisodePlayer & @aio/video readiness contract', () => {
       expect(composition).toHaveAttribute('data-preview-painted', 'true');
     });
     expect(container.querySelector('[data-beat="land"]')).not.toBeNull();
+  });
+
+  it("[REQ-video-016.S3] plays each chapter's audio from its own start frame until the next one starts", () => {
+    const props = {
+      ...MULTI_CUT_PROPS,
+      chapters: [
+        { order: 1, audioRef: '/media/ch_1.wav', startFrame: 0, words: [] },
+        { order: 2, audioRef: '/media/ch_2.wav', startFrame: 36, words: [] },
+      ],
+    };
+    const heardAt = (frame: number) => {
+      const { unmount } = renderWithMantine(<EpisodePlayer props={props} initialFrame={frame} />);
+      const heard = screen
+        .queryAllByTestId('chapter-audio')
+        .map((audio) => [audio.getAttribute('data-src'), Number(audio.getAttribute('data-frame'))]);
+      unmount();
+      return heard;
+    };
+
+    expect(heardAt(0)).toEqual([['/media/ch_1.wav', 0]]);
+    expect(heardAt(35)).toEqual([['/media/ch_1.wav', 35]]);
+    expect(heardAt(36)).toEqual([['/media/ch_2.wav', 0]]);
+    expect(heardAt(50)).toEqual([['/media/ch_2.wav', 14]]);
+  });
+
+  it("[REQ-video-016.S4] shows only the cut's content, moved by each beat from its anchored word", () => {
+    // The second chapter starts at frame 30; its word 1 is spoken 24 frames into the cut.
+    const cut = MULTI_CUT_PROPS.cuts[0]!;
+    const props = {
+      ...MULTI_CUT_PROPS,
+      durationInFrames: 90,
+      chapters: [
+        { order: 1, audioRef: null, startFrame: 0, words: [] },
+        {
+          order: 2,
+          audioRef: null,
+          startFrame: 30,
+          words: [
+            { text: 'Debt', startFrame: 0 },
+            { text: 'doubled', startFrame: 24 },
+          ],
+        },
+      ],
+      cuts: [{ ...cut, startFrame: 30, durationFrames: 60 }],
+    };
+    const at = (frame: number) => {
+      const { container, unmount } = renderWithMantine(
+        <EpisodePlayer props={props} initialFrame={frame} />,
+      );
+      const composition = container.querySelector('[data-preview-composition]')!;
+      const beat = composition.querySelector<HTMLElement>('[data-beat="land"]')!;
+      const shown = { text: composition.textContent, opacity: Number(beat.style.opacity) };
+      unmount();
+      return shown;
+    };
+
+    // Only the fill: no cut id, variant, family, frame counter, beat name or frame range.
+    expect(at(30)).toEqual({ text: '$639B', opacity: 0.4 });
+    expect(at(54)).toEqual({ text: '$639B', opacity: 0.4 });
+    expect(at(72)).toEqual({ text: '$639B', opacity: 1 });
   });
 });
