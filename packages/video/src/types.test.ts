@@ -15,4 +15,18 @@ describe('computeBeatTimeline & computeTotalDurationInFrames', () => {
     expect(computeTotalDurationInFrames(beats, PLAYBOOK_DEFAULTS.fps)).toBe(72);
     expect(computeTotalDurationInFrames([], PLAYBOOK_DEFAULTS.fps)).toBe(30);
   });
+
+  it('[REQ-video-016.S4] starts an anchored beat on its frame and lets the next unanchored beat follow', () => {
+    const beats = [
+      { name: 'enter', anchor: 'none' as const, timing: 'fast' as const, holdSec: 0.5 },
+      { name: 'land', anchor: 'number-spoken' as const, timing: 'fast' as const, holdSec: 0.5 },
+      { name: 'settle', anchor: 'none' as const, timing: 'fast' as const, holdSec: 0.5 },
+    ];
+    const timeline = computeBeatTimeline(beats, 30, new Map([['land', 40]]));
+    expect(timeline.map((beat) => [beat.name, beat.startFrame, beat.endFrame])).toEqual([
+      ['enter', 0, 24],
+      ['land', 40, 64],
+      ['settle', 64, 88],
+    ]);
+  });
 });

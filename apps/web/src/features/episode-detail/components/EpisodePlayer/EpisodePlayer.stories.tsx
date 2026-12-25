@@ -121,7 +121,7 @@ export const DefaultMultiCutEpisode = meta.story({
       await expect(canvas.queryByText('$3.4B')).toBeNull();
       await expect(beats(canvasElement)).toHaveLength(1);
       await expect(beats(canvasElement)[0]).toHaveAttribute('data-beat', 'land');
-      await expect(canvas.getByText('cut cut_1 — default')).toBeInTheDocument();
+      await expect(canvas.queryByText(/cut cut_|frame \d+ @|variant/)).toBeNull();
       await waitFor(() => {
         const composition = canvasElement.querySelector('[data-preview-composition]');
         expect(composition).not.toBeNull();
@@ -157,7 +157,7 @@ export const MidCutWithFillAndBeatMarker = meta.story({
     await step('cut_2 is the active sequence at frame 50 with data-preview-painted="true"', async () => {
       await expect(await canvas.findByText('$3.4B')).toBeInTheDocument();
       await expect(canvas.queryByText('$639B')).toBeNull();
-      await expect(canvas.getByText('cut cut_2 — default')).toBeInTheDocument();
+      await expect(canvas.queryByText(/cut cut_|frame \d+ @|variant/)).toBeNull();
       await waitFor(() => {
         const composition = canvasElement.querySelector('[data-preview-composition]');
         expect(composition).toHaveAttribute('data-preview-painted', 'true');
@@ -167,7 +167,7 @@ export const MidCutWithFillAndBeatMarker = meta.story({
     await step('the beat marker inside the fixed composition is the land beat', async () => {
       await expect(beats(canvasElement)).toHaveLength(1);
       await expect(beats(canvasElement)[0]).toHaveAttribute('data-beat', 'land');
-      await expect(await canvas.findByText('land (0–48f)')).toBeInTheDocument();
+      await expect(canvas.queryByText(/land/)).toBeNull();
     });
   },
 });
@@ -187,7 +187,7 @@ export const SingleCutMinimalProps = meta.story({
       await expect(frame).toHaveAttribute('data-preview-frame');
       await expect(frame).toHaveAttribute('data-preview-buffering', 'false');
       await expect(await canvas.findByText('1 in 3')).toBeInTheDocument();
-      await expect(canvas.getByText('cut cut_1 — default')).toBeInTheDocument();
+      await expect(canvas.queryByText(/cut cut_|frame \d+ @|variant/)).toBeNull();
       await waitFor(() => {
         const composition = canvasElement.querySelector('[data-preview-composition]');
         expect(composition).toHaveAttribute('data-preview-painted', 'true');
@@ -197,7 +197,7 @@ export const SingleCutMinimalProps = meta.story({
     await step('the 30-frame composition has exactly one beat marker', async () => {
       await expect(canvas.queryByRole('alert')).toBeNull();
       await expect(beats(canvasElement)).toHaveLength(1);
-      await expect(canvas.getByText('land (0–48f)')).toBeInTheDocument();
+      await expect(canvas.queryByText(/land/)).toBeNull();
     });
   },
 });

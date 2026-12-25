@@ -13,10 +13,14 @@ export interface BeatTimingFrame {
   endFrame: number;
 }
 
-/** The beat timeline shared by the move preview and the episode composition. */
+/**
+ * The beat timeline shared by the move preview and the episode composition. A beat named in
+ * `startByBeat` starts on that frame; every other beat follows the one before it.
+ */
 export function computeBeatTimeline(
   beats: MoveBeat[],
   fps: number = PLAYBOOK_DEFAULTS.fps,
+  startByBeat?: ReadonlyMap<string, number>,
 ): BeatTimingFrame[] {
   const timeline: BeatTimingFrame[] = [];
   let cursor = 0;
@@ -24,7 +28,7 @@ export function computeBeatTimeline(
     const transitionSec = PLAYBOOK_DEFAULTS.timing[beat.timing];
     const transitionFrames = Math.round(transitionSec * fps);
     const holdFrames = Math.round(beat.holdSec * fps);
-    const startFrame = cursor;
+    const startFrame = startByBeat?.get(beat.name) ?? cursor;
     const endFrame = startFrame + transitionFrames + holdFrames;
     timeline.push({ name: beat.name, startFrame, transitionFrames, holdFrames, endFrame });
     cursor = endFrame;
